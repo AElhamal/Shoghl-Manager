@@ -9,6 +9,7 @@
   let openWorkerId = null;       // حساب عامل مفتوح عند المدير
   let workerView = null;         // {name, data} للعامل
   let y = now.getFullYear(), m = now.getMonth();
+  let attDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
 
   /* المظهر */
@@ -45,6 +46,10 @@
   window.normName = Store.normName;
 
   const monthKey = () => Calc.monthKey(y, m);
+  const dateKey = d => Calc.monthKey(d.getFullYear(), d.getMonth()) + '-' + d.getDate();
+  const isoDate = d => Calc.monthKey(d.getFullYear(), d.getMonth()) + '-' + String(d.getDate()).padStart(2, '0');
+  const attKey = () => dateKey(attDate);
+  const isAttToday = () => attKey() === Calc.todayKey();
   const payroll = () => Store.workers().reduce((t, w) => t + Calc.month(w.data, monthKey()).net, 0);
 
   /* ---------- تسجيل الدخول ---------- */
@@ -168,7 +173,7 @@
     </section>`;
   }
   function attendanceRowsHTML() {
-    const tk = Calc.todayKey();
+    const tk = attKey();
     return Store.workers().map((w, i) => {
       const v = w.data.days[tk] || '';
       const label = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب' }[v] || 'لسه ما اتسجلش';
@@ -177,7 +182,7 @@
         <span class="st ${v ? 'done' : ''}">${label}</span></div>
         <div class="status-grid">${Account.STATUS.map(([s, l, ic]) =>
           `<button data-s="${s}" class="${v === s ? 'on' : ''}">${icon(ic)}${l}</button>`).join('')}</div>
-        <div class="ot-row"><span>إضافي</span>
+        <div class="ot-row"><button class="chip-btn adv" data-adv>سلفة</button><span>إضافي</span>
           <div class="stepper"><button data-ot="-1">−</button><b>${Calc.fmt(w.data.ot[tk] || 0)}</b><button data-ot="1">+</button></div></div>
       </div>`;
     }).join('');
@@ -194,6 +199,7 @@
           <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
         <div class="acts">
           <button class="chip-btn open" data-act="open">فتح الحساب</button>
+          <button class="chip-btn adv" data-act="adv">سلفة</button>
           <button class="chip-btn" data-act="copy">نسخ الكود</button>
           <button class="chip-btn" data-act="edit">تعديل</button>
           <button class="chip-btn del" data-act="del">حذف</button>
@@ -201,8 +207,15 @@
     }).join('');
   }
   function homeHTML() {
+    const title = isAttToday() ? 'حضور النهاردة'
+      : 'حضور ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
     return `${heroHTML()}
-      <div class="sec-head"><h2>حضور النهاردة</h2><span class="hint">${Calc.fmt(now.getDate())} ${Calc.MONTHS[now.getMonth()]}</span></div>
+      <div class="sec-head"><h2 id="attTitle">${title}</h2>
+        <div class="day-nav">
+          <button id="dayNext" aria-label="اليوم اللي بعده" ${isAttToday() ? 'disabled' : ''}>${icon('right')}</button>
+          <span class="hint">${Calc.fmt(attDate.getDate())} ${Calc.MONTHS[attDate.getMonth()]}</span>
+          <button id="dayPrev" aria-label="اليوم اللي قبله">${icon('left')}</button>
+        </div></div>
       <button class="btn accent" id="markAll" style="margin-bottom:14px">${icon('check')} الكل حضر</button>
       <div id="homeAttList">${attendanceRowsHTML()}</div>`;
   }
@@ -249,9 +262,15 @@
       }
       toast('اتضاف ' + w.name + ' ✓');
     };
+    const dayPrev = $('#dayPrev'), dayNext = $('#dayNext');
+    if (dayPrev) dayPrev.onclick = () => { attDate.setDate(attDate.getDate() - 1); render(); };
+    if (dayNext) dayNext.onclick = () => {
+      if (isAttToday()) return;
+      attDate.setDate(attDate.getDate() + 1); render();
+    };
     const markAll = $('#markAll');
     if (markAll) markAll.onclick = () => {
-      const tk = Calc.todayKey();
+      const tk = attKey();
       Store.workers().forEach(w => { w.data.days[tk] = 'w'; });
       Store.save(); render(); toast('الكل حضر ✓');
     };
@@ -264,7 +283,9 @@
   }
   function bindAttendance() {
     $$('#homeAttList .attrow').forEach(row => {
-      const w = Store.worker(row.dataset.wid), tk = Calc.todayKey();
+      const w = Store.worker(row.dataset.wid), tk = attKey();
+      const advBtn = $('[data-adv]', row);
+      if (advBtn) advBtn.onclick = () => openAdvance(w);
       $$('[data-s]', row).forEach(b => b.onclick = () => {
         if (w.data.days[tk] === b.dataset.s) { delete w.data.days[tk]; delete w.data.ot[tk]; }
         else w.data.days[tk] = b.dataset.s;
@@ -283,7 +304,8 @@
       const w = Store.worker(row.dataset.wid);
       $$('[data-act]', row).forEach(b => b.onclick = async () => {
         const act = b.dataset.act;
-        if (act === 'open') { Store.setActive(w.id); openWorkerId = w.id; render(); window.scrollTo({ top: 0 }); }
+        if (act === 'adv') openAdvance(w);
+        else if (act === 'open') { Store.setActive(w.id); openWorkerId = w.id; render(); window.scrollTo({ top: 0 }); }
         else if (act === 'copy') copyText(w.code);
         else if (act === 'edit') openEditWorker(w);
         else if (act === 'del') {
@@ -293,6 +315,30 @@
           }
         }
       });
+    });
+  }
+  function openAdvance(w) {
+    sheet(`<h2>سلفة — ${esc(w.name)}</h2>
+      <div class="field"><label>المبلغ</label>
+        <div class="input"><input id="qAdvAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>
+      <div class="two">
+        <div class="input"><input id="qAdvNote" type="text" placeholder="ملاحظة" style="font-size:15px"></div>
+        <div class="input"><input id="qAdvDate" type="date" value="${isoDate(new Date())}" style="font-size:14px"></div>
+      </div>
+      <div class="err" id="qAdvErr"></div>
+      <button class="btn accent" id="qAdvAdd">إضافة سلفة</button>`, el => {
+      $('#qAdvAmt', el).focus();
+      $('#qAdvAdd', el).onclick = () => {
+        const v = Number($('#qAdvAmt', el).value);
+        const date = $('#qAdvDate', el).value;
+        if (!(v > 0)) { $('#qAdvErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#qAdvErr', el).textContent = 'اختار التاريخ'; return; }
+        const k = date.slice(0, 7);
+        (w.data.adv[k] = w.data.adv[k] || []).push({
+          id: Date.now(), amt: v, note: $('#qAdvNote', el).value.trim(), date
+        });
+        Store.save(); closeSheets(); render(); toast('اتضافت سلفة ' + w.name + ' ✓');
+      };
     });
   }
   function openEditWorker(w) {
