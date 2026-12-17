@@ -1,6 +1,7 @@
 /* حساب الشغل — البيانات والحفظ والترحيل */
 window.Store = (() => {
   const LS = 'shoghl_mgr_v1', SES = 'shoghl_mgr_session', VCACHE = 'shoghl_mgr_worker_view', LOOK = 'shoghl_mgr_look';
+  const PIN = 'shoghl_mgr_pin', REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read';
   const num = v => Math.max(0, Number(v) || 0);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const normName = s => String(s || '').trim().replace(/\s+/g, ' ');
@@ -15,17 +16,27 @@ window.Store = (() => {
     };
   }
   function blankData(rate, stRate) {
-    return { days: {}, settings: {}, adv: {}, ot: {},
+    return { days: {}, settings: {}, adv: {}, ot: {}, adj: {}, paid: {}, notifications: [],
       last: normSettings({ mode: 'monthly', rate: rate != null ? rate : 150, stRate: stRate != null ? stRate : 75 }) };
   }
   function normData(o) {
     o = obj(o);
     const d = blankData();
-    d.days = obj(o.days); d.ot = obj(o.ot); d.adv = obj(o.adv);
+    d.days = obj(o.days); d.ot = obj(o.ot); d.adv = obj(o.adv); d.adj = obj(o.adj); d.paid = obj(o.paid);
+    d.notifications = (Array.isArray(o.notifications) ? o.notifications : [])
+      .filter(n => n && n.text).slice(-60)
+      .map(n => ({ id: String(n.id || Date.now() + Math.random()), text: String(n.text), t: Number(n.t) || 0, key: String(n.key || '') }));
     d.last = normSettings(o.last);
     d.settings = {};
     for (const k in obj(o.settings)) d.settings[k] = normSettings(o.settings[k], d.last);
-    for (const k in d.days) if (!'whsa'.includes(d.days[k])) delete d.days[k];
+    for (const k in d.days) if (!'whsal'.includes(d.days[k])) delete d.days[k];
+    for (const k in d.adj) {
+      d.adj[k] = (Array.isArray(d.adj[k]) ? d.adj[k] : [])
+        .filter(a => a && Number(a.amt) > 0 && (a.kind === 'bonus' || a.kind === 'deduct'))
+        .map(a => ({ id: a.id || Date.now() + Math.random(), kind: a.kind, amt: Number(a.amt), note: String(a.note || ''), date: String(a.date || '') }));
+      if (!d.adj[k].length) delete d.adj[k];
+    }
+    for (const k in d.paid) { if (!d.paid[k]) delete d.paid[k]; else d.paid[k] = { t: Number(d.paid[k].t) || 0 }; }
     for (const k in d.ot) { d.ot[k] = Math.min(24, num(d.ot[k])); if (!d.ot[k]) delete d.ot[k]; }
     for (const k in d.adv) {
       d.adv[k] = (Array.isArray(d.adv[k]) ? d.adv[k] : [])
@@ -76,6 +87,15 @@ window.Store = (() => {
   let root = normRoot(null);
   try { const r = localStorage.getItem(LS); if (r) root = normRoot(JSON.parse(r)); } catch (e) {}
   let saveHook = null;
+  const stripT = o => { const c = JSON.parse(JSON.stringify(o)); delete c._t; return JSON.stringify(c); };
+  let lastSaved = stripT(root);
+  const readJSON = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? fb : v; } catch (e) { return fb; } };
+  const writeJSON = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  function pushUndo(prev) {
+    const stack = readJSON(UNDO, []);
+    stack.push(prev); while (stack.length > 10) stack.shift();
+    writeJSON(UNDO, stack);
+  }
 
   const Store = {
     get root() { return root; },
@@ -85,16 +105,29 @@ window.Store = (() => {
     setActive(id) { root.activeId = id; },
     onSave(fn) { saveHook = fn; },
     save() {
+      const cur = stripT(root);
+      if (cur !== lastSaved) { pushUndo(lastSaved); lastSaved = cur; }
       root._t = Date.now();
       try { localStorage.setItem(LS, JSON.stringify(root)); } catch (e) {}
       if (saveHook) saveHook(root);
     },
+    canUndo: () => readJSON(UNDO, []).length > 0,
+    undo() {
+      const stack = readJSON(UNDO, []);
+      if (!stack.length) return false;
+      const prev = stack.pop(); writeJSON(UNDO, stack);
+      root = normRoot(JSON.parse(prev)); lastSaved = stripT(root);
+      root._t = Date.now();
+      try { localStorage.setItem(LS, JSON.stringify(root)); } catch (e) {}
+      if (saveHook) saveHook(root);
+      return true;
+    },
     replace(o, persist) {
-      root = normRoot(o);
+      root = normRoot(o); lastSaved = stripT(root);
       if (persist !== false) try { localStorage.setItem(LS, JSON.stringify(root)); } catch (e) {}
       return root;
     },
-    clear() { root = normRoot(null); try { localStorage.removeItem(LS); } catch (e) {} },
+    clear() { root = normRoot(null); lastSaved = stripT(root); writeJSON(UNDO, []); try { localStorage.removeItem(LS); } catch (e) {} },
     addWorker(name, rate) {
       const w = { id: newId(), name: normName(name), code: genCode(), data: blankData(num(rate), Math.round(num(rate) / 2)) };
       root.workers.push(w); root.activeId = w.id; Store.save();
@@ -122,6 +155,21 @@ window.Store = (() => {
       get() { try { return JSON.parse(localStorage.getItem(LOOK) || '{}'); } catch (e) { return {}; } },
       set(v) { try { localStorage.setItem(LOOK, JSON.stringify(v)); } catch (e) {} }
     },
+    pin: { get: () => { try { return localStorage.getItem(PIN) || ''; } catch (e) { return ''; } },
+      set: v => { try { v ? localStorage.setItem(PIN, v) : localStorage.removeItem(PIN); } catch (e) {} } },
+    requests: { get: () => readJSON(REQS, []), set: v => writeJSON(REQS, v) },
+    autoBackups: {
+      list: () => readJSON(AUTOBK, []),
+      daily() {
+        const today = new Date().toISOString().slice(0, 10);
+        const list = readJSON(AUTOBK, []);
+        if (list.some(b => b.date === today)) return list;
+        list.push({ date: today, root: JSON.parse(JSON.stringify(root)) });
+        while (list.length > 7) list.shift();
+        writeJSON(AUTOBK, list); return list;
+      }
+    },
+    notifRead: { get: () => readJSON(NREAD, []), set: v => writeJSON(NREAD, v.slice(-200)) },
     normRoot, normData, validBackup, genCode, normName, num
   };
   return Store;

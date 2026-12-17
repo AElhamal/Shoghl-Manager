@@ -2,9 +2,10 @@
 window.Account = (() => {
   const { icon, esc, $, $$, toast, sheet, closeSheets, shareText } = UI;
   const STATUS = [
-    ['w', 'حضر', 'check'], ['h', 'نص يوم', 'half'], ['s', 'واقف', 'factory'], ['a', 'غاب', 'x']
+    ['w', 'حضر', 'check'], ['h', 'نص يوم', 'half'], ['s', 'واقف', 'factory'], ['a', 'غاب', 'x'], ['l', 'إجازة', 'leave']
   ];
-  const ICON_OF = { w: 'check', h: 'half', s: 'factory', a: 'x' };
+  const ICON_OF = { w: 'check', h: 'half', s: 'factory', a: 'x', l: 'leave' };
+  const STATUS_LABEL = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب', l: 'إجازة' };
 
   function statusGrid(current, attr) {
     return `<div class="status-grid">${STATUS.map(([s, label, ic]) =>
@@ -17,7 +18,11 @@ window.Account = (() => {
     let m = ctx.m != null ? ctx.m : now.getMonth();
     const data = ctx.data, ro = !!ctx.readonly;
     const key = () => Calc.monthKey(y, m);
+    const locked = () => Calc.isPaid(data, key());
+    const canEdit = () => !ro && !locked();
     const changed = () => { if (ctx.onChange) ctx.onChange(); draw(); };
+    const notify = (text, nkey) => { if (ctx.onNotify) ctx.onNotify(text, nkey); };
+    const dateLabel = d => Calc.fmt(d) + ' ' + Calc.MONTHS[m];
 
     function draw() {
       const k = key(), c = Calc.month(data, k);
@@ -36,7 +41,8 @@ window.Account = (() => {
       <div class="view">
         <div class="topbar">
           ${ctx.onBack ? `<button class="text-btn" id="backWorkers">${icon('right')} العمال</button>` : ''}
-          <div class="brand">${esc(ctx.name)}</div><div class="sp"></div>
+          ${UI.avatar(ctx.name)}<div class="brand">${esc(ctx.name)}</div><div class="sp"></div>
+          ${ro ? `<button class="icon-btn bell-btn" id="bellBtn" aria-label="الإشعارات">${icon('bell')}${ctx.unread ? `<em class="badge">${Calc.fmt(ctx.unread)}</em>` : ''}</button>` : ''}
           ${ctx.onLogout ? `<button class="text-btn" id="acctOut">خروج</button>` : ''}
         </div>
         <section class="hero" id="heroCard">
@@ -44,7 +50,7 @@ window.Account = (() => {
             <div>
               <div class="lbl">${c.s.mode === 'monthly' ? 'نظام شهري' : 'نظام يومي'} · سعر اليوم ${Calc.fmt(c.s.rate)}</div>
               <div class="big"><span id="total">٠</span> <small>جنيه صافي</small></div>
-              <div class="sub">${c.adv ? `الإجمالي ${Calc.fmt(c.gross)} − سلف ${Calc.fmt(c.adv)}` : ''}</div>
+              <div class="sub">${c.adv ? `الإجمالي ${Calc.fmt(c.gross)} − سلف ${Calc.fmt(c.adv)}` : ''}${c.paid ? ' · اتقبض 🔒' : ''}</div>
             </div>
             <div class="month-nav">
               <button id="mNext" aria-label="الشهر اللي بعده">${icon('right')}</button>
@@ -57,9 +63,11 @@ window.Account = (() => {
             <div class="stat">${icon('half')}<b>${Calc.fmt(c.h)}</b>نص يوم</div>
             <div class="stat">${icon('factory')}<b>${Calc.fmt(c.sp)}</b>واقف</div>
             <div class="stat">${icon('x')}<b>${Calc.fmt(c.a)}</b>غاب</div>
+            <div class="stat">${icon('leave')}<b>${Calc.fmt(c.lv)}</b>إجازة</div>
           </div>
         </section>
-        ${isCurrent && !ro ? `<section class="card today-card rise d1" id="todayCard">
+        ${locked() ? `<div class="lock-banner">${icon('lock')} الشهر ده اتقبض ومقفول${ro ? '' : ' — دوس «إلغاء القبض» عشان تعدّل'}</div>` : ''}
+        ${isCurrent && canEdit() ? `<section class="card today-card rise d1" id="todayCard">
           <div class="date">النهارده ${Calc.fmt(now.getDate())} ${Calc.MONTHS[m]}${tv ? '' : ' · لسه ما اتسجلش'}</div>
           <div id="todayGrid">${statusGrid(tv, 'ts')}</div>
           <div class="ot-row"><span>إضافي النهارده</span>
@@ -68,8 +76,12 @@ window.Account = (() => {
         </section>` : ''}
         <div class="action-row rise d2">
           <button class="btn ghost" id="qAdv">${icon('wallet')} السلف${c.adv ? ' · ' + Calc.fmt(c.adv) : ''}</button>
-          <button class="btn ghost" id="qSum">${icon('doc')} ملخص الشهر</button>
-          ${ro ? '' : `<button class="btn ghost" id="qSet">${icon('gear')} إعدادات الشهر</button>
+          <button class="btn ghost" id="qSlip">${icon('doc')} كشف قبض</button>
+          ${ro ? `<button class="btn ghost" id="qReqAdv">${icon('wallet')} طلب سلفة</button>
+          <button class="btn ghost" id="qReqLeave">${icon('leave')} طلب إجازة</button>`
+          : `<button class="btn ghost" id="qAdj">${icon('gift')} مكافأة / خصم</button>
+          <button class="btn ghost" id="qPaid">${icon('check')} ${c.paid ? 'إلغاء القبض' : 'تم القبض'}</button>
+          <button class="btn ghost" id="qSet">${icon('gear')} إعدادات الشهر</button>
           <button class="btn ghost" id="qMore">${icon('menu')} المزيد</button>`}
         </div>
         <section class="card rise d3" id="calCard">
@@ -83,6 +95,7 @@ window.Account = (() => {
             <span><i style="background:var(--half-bg)"></i>نص يوم</span>
             <span><i style="background:var(--stand-bg)"></i>واقف</span>
             <span><i style="background:var(--abs-bg)"></i>غاب</span>
+            <span><i style="background:var(--leave-bg)"></i>إجازة</span>
           </div>
         </section>
       </div>`;
@@ -97,13 +110,18 @@ window.Account = (() => {
       on('#mPrev', () => { m--; if (m < 0) { m = 11; y--; } draw(); });
       on('#mNext', () => { m++; if (m > 11) { m = 0; y++; } draw(); });
       on('#qAdv', openAdvances);
-      on('#qSum', openSummary);
+      on('#qSlip', openPayslip);
+      on('#qAdj', openAdj);
+      on('#qPaid', togglePaid);
+      on('#bellBtn', () => ctx.onBell && ctx.onBell());
+      on('#qReqAdv', () => ctx.onRequest && ctx.onRequest('advance'));
+      on('#qReqLeave', () => ctx.onRequest && ctx.onRequest('leave'));
       on('#qSet', openSettings);
       on('#qMore', openMore);
       $$('#todayGrid [data-ts]', root).forEach(b => b.onclick = () => {
         const tk = Calc.todayKey();
-        if (data.days[tk] === b.dataset.ts) { delete data.days[tk]; delete data.ot[tk]; }
-        else data.days[tk] = b.dataset.ts;
+        if (data.days[tk] === b.dataset.ts) { delete data.days[tk]; delete data.ot[tk]; notify('اتمسح تسجيل يوم ' + dateLabel(now.getDate()), 'att-' + tk); }
+        else { data.days[tk] = b.dataset.ts; notify('اتسجل يوم ' + dateLabel(now.getDate()) + ': ' + STATUS_LABEL[b.dataset.ts], 'att-' + tk); }
         changed();
       });
       $$('[data-tot]', root).forEach(b => b.onclick = () => {
@@ -111,9 +129,14 @@ window.Account = (() => {
         let v = (data.ot[tk] || 0) + Number(b.dataset.tot) * 0.5;
         v = Math.max(0, Math.min(24, v));
         if (v) data.ot[tk] = v; else delete data.ot[tk];
+        notify('إضافي يوم ' + dateLabel(now.getDate()) + ': ' + Calc.fmt(v) + ' ساعة', 'ot-' + tk);
         changed();
       });
-      $$('#calGrid .day', root).forEach(b => b.onclick = () => { if (!ro) openDay(Number(b.dataset.day)); });
+      $$('#calGrid .day', root).forEach(b => b.onclick = () => {
+        if (ro) return;
+        if (locked()) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+        openDay(Number(b.dataset.day));
+      });
     }
 
     function openDay(d) {
@@ -128,14 +151,15 @@ window.Account = (() => {
             <div class="stepper"><button data-ot="-1">−</button><b>${Calc.fmt(o)}</b><button data-ot="1">+</button></div></div>
           <button class="btn" id="dayDone">تم</button>`, el => {
           $$('.opt', el).forEach(b => b.onclick = () => {
-            if (b.dataset.s) data.days[k] = b.dataset.s;
-            else { delete data.days[k]; delete data.ot[k]; }
+            if (b.dataset.s) { data.days[k] = b.dataset.s; notify('اتسجل يوم ' + dateLabel(d) + ': ' + STATUS_LABEL[b.dataset.s], 'att-' + k); }
+            else { delete data.days[k]; delete data.ot[k]; notify('اتمسح تسجيل يوم ' + dateLabel(d), 'att-' + k); }
             if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
           });
           $$('[data-ot]', el).forEach(b => b.onclick = () => {
             let v = (data.ot[k] || 0) + Number(b.dataset.ot) * 0.5;
             v = Math.max(0, Math.min(24, v));
             if (v) data.ot[k] = v; else delete data.ot[k];
+            notify('إضافي يوم ' + dateLabel(d) + ': ' + Calc.fmt(v) + ' ساعة', 'ot-' + k);
             if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
           });
           $('#dayDone', el).onclick = closeSheets;
@@ -145,6 +169,7 @@ window.Account = (() => {
     }
 
     function openSettings() {
+      if (locked()) { toast('الشهر مقفول بعد القبض 🔒'); return; }
       const cur = { ...Calc.settingsFor(data, key()) };
       sheet(`<h2>إعدادات ${Calc.MONTHS[m]}</h2>
         <div class="seg" id="setMode">
@@ -167,6 +192,7 @@ window.Account = (() => {
           cur.stRate = Store.num($('#setStand', el).value);
           cur.otRate = Store.num($('#setOt', el).value);
           data.settings[key()] = { ...cur }; data.last = { ...cur };
+          notify('اتغيرت إعدادات ' + Calc.MONTHS[m] + ': سعر اليوم ' + Calc.fmt(cur.rate) + ' جنيه', 'set-' + key());
           closeSheets(); changed(); toast('اتحفظ ✓');
         };
       });
@@ -184,7 +210,9 @@ window.Account = (() => {
             ${ro ? '' : `<button class="del-btn" data-del="${a.id}">${icon('trash')}</button>`}</div>`).join('')
             : '<div class="empty">مفيش سلف الشهر ده</div>'}
           <div class="list-row"><b>إجمالي السلف</b><b>${Calc.fmt(Calc.advSum(data, k))} جنيه</b></div>
-          ${ro ? '' : `<div class="field"><label>سلفة جديدة</label>
+          ${Calc.advSum(data, k) > Calc.month(data, k).gross && Calc.advSum(data, k) > 0 ? '<div class="warn">⚠️ السلف أكبر من إجمالي الشهر</div>' : ''}
+          <button class="btn ghost" id="advStmt" style="margin-bottom:10px">${icon('share')} كشف سلف</button>
+          ${ro || locked() ? '' : `<div class="field"><label>سلفة جديدة</label>
             <div class="input"><input id="advAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>
           <div class="two">
             <div class="input"><input id="advNote" type="text" placeholder="ملاحظة" style="font-size:15px"></div>
@@ -193,8 +221,13 @@ window.Account = (() => {
           </div>
           <div class="err" id="advErr"></div>
           <button class="btn accent" id="addAdv">إضافة</button>`}`, el => {
+          const stmt = $('#advStmt', el);
+          if (stmt) stmt.onclick = e => shareText(Calc.advancesText(ctx.name, data, y, m), e.currentTarget);
           $$('[data-del]', el).forEach(b => b.onclick = () => {
+            if (locked()) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+            const gone = (data.adv[k] || []).find(a => String(a.id) === b.dataset.del);
             data.adv[k] = (data.adv[k] || []).filter(a => String(a.id) !== b.dataset.del);
+            if (gone) notify('اتحذفت سلفة ' + Calc.fmt(gone.amt) + ' جنيه');
             if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
           });
           const add = $('#addAdv', el);
@@ -205,7 +238,9 @@ window.Account = (() => {
               id: Date.now(), amt: v,
               note: $('#advNote', el).value.trim(), date: $('#advDate', el).value || ''
             });
-            if (ctx.onChange) ctx.onChange(); draw(); drawSheet(); toast('اتضافت ✓');
+            notify('اتضافت سلفة ' + Calc.fmt(v) + ' جنيه');
+            if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
+            toast(Calc.advSum(data, k) > Calc.month(data, k).gross ? '⚠️ السلف عدّت إجمالي الشهر' : 'اتضافت ✓');
           };
         });
       };
@@ -220,17 +255,92 @@ window.Account = (() => {
       });
     }
 
+    function openPayslip() {
+      const text = Calc.payslipText(ctx.name, data, y, m);
+      sheet(`<h2>كشف قبض — ${Calc.MONTHS[m]}</h2>
+        <textarea id="slipTa" readonly>${esc(text)}</textarea>
+        <button class="btn accent" id="slipShare" style="margin-top:12px">${icon('share')} مشاركة / واتساب</button>
+        <a class="btn ghost" id="slipWa" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener"
+          href="https://wa.me/?text=${encodeURIComponent(text)}">واتساب</a>`, el => {
+        $('#slipShare', el).onclick = e => shareText($('#slipTa', el).value, e.currentTarget);
+      });
+    }
+    function openAdj() {
+      if (locked()) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+      const k = key();
+      const drawSheet = () => {
+        const list = Calc.adjList(data, k).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        const dim = new Date(y, m + 1, 0).getDate();
+        const defDay = (y === now.getFullYear() && m === now.getMonth()) ? now.getDate() : 1;
+        let kind = 'bonus';
+        sheet(`<h2>مكافأة / خصم — ${Calc.MONTHS[m]}</h2>
+          ${list.length ? list.map(a => `<div class="list-row"><div><b>${a.kind === 'bonus' ? 'مكافأة +' : 'خصم −'}${Calc.fmt(a.amt)} جنيه</b>
+            <small>${esc([a.date, a.note].filter(Boolean).join(' · '))}</small></div>
+            <button class="del-btn" data-deladj="${a.id}">${icon('trash')}</button></div>`).join('')
+            : '<div class="empty">مفيش مكافآت أو خصومات</div>'}
+          <div class="seg" id="adjKind">
+            <button data-kind="bonus" class="on">مكافأة</button>
+            <button data-kind="deduct">خصم</button>
+          </div>
+          <div class="field"><label>المبلغ</label>
+            <div class="input"><input id="adjAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>
+          <div class="two">
+            <div class="input"><input id="adjNote" type="text" placeholder="ملاحظة" style="font-size:15px"></div>
+            <div class="input"><input id="adjDate" type="date" style="font-size:14px"
+              min="${k}-01" max="${k}-${String(dim).padStart(2, '0')}" value="${k}-${String(defDay).padStart(2, '0')}"></div>
+          </div>
+          <div class="err" id="adjErr"></div>
+          <button class="btn accent" id="adjAdd">إضافة</button>`, el => {
+          $$('#adjKind button', el).forEach(b => b.onclick = () => {
+            kind = b.dataset.kind;
+            $$('#adjKind button', el).forEach(x => x.classList.toggle('on', x === b));
+          });
+          $$('[data-deladj]', el).forEach(b => b.onclick = () => {
+            data.adj[k] = (data.adj[k] || []).filter(a => String(a.id) !== b.dataset.deladj);
+            notify('اتحذفت مكافأة/خصم من ' + Calc.MONTHS[m]);
+            if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
+          });
+          $('#adjAdd', el).onclick = () => {
+            const v = Number($('#adjAmt', el).value);
+            if (!(v > 0)) { $('#adjErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+            (data.adj = data.adj || {}, data.adj[k] = data.adj[k] || []).push({
+              id: Date.now(), kind, amt: v,
+              note: $('#adjNote', el).value.trim(), date: $('#adjDate', el).value || ''
+            });
+            notify((kind === 'bonus' ? 'اتضافت مكافأة ' : 'اتخصم ') + Calc.fmt(v) + ' جنيه');
+            if (ctx.onChange) ctx.onChange(); draw(); drawSheet(); toast('اتضافت ✓');
+          };
+        });
+      };
+      drawSheet();
+    }
+    async function togglePaid() {
+      const k = key();
+      if (locked()) {
+        if (!(await UI.confirmBox('إلغاء القبض وفتح شهر ' + Calc.MONTHS[m] + ' للتعديل؟', 'إلغاء القبض'))) return;
+        delete data.paid[k];
+        notify('اتلغى قبض ' + Calc.MONTHS[m] + ' والشهر اتفتح');
+      } else {
+        data.paid = data.paid || {};
+        data.paid[k] = { t: Date.now() };
+        notify('اتقبض مرتب ' + Calc.MONTHS[m] + ' ✓');
+      }
+      changed(); toast(locked() ? 'تم القبض 🔒' : 'اتفتح الشهر');
+    }
     function openMore() {
       sheet(`<h2>${esc(ctx.name)}</h2><div class="menu-list">
         <button class="menu-row" id="mBulk"><span class="oi">${icon('cal')}</span>تسجيل أيام كتير<span class="chev">${icon('left')}</span></button>
         <button class="menu-row" id="mCmp"><span class="oi">${icon('chart')}</span>مقارنة الشهور<span class="chev">${icon('left')}</span></button>
+        <button class="menu-row" id="mSum"><span class="oi">${icon('doc')}</span>ملخص الشهر<span class="chev">${icon('left')}</span></button>
       </div>`, el => {
         $('#mBulk', el).onclick = openBulk;
         $('#mCmp', el).onclick = openCompare;
+        $('#mSum', el).onclick = openSummary;
       });
     }
 
     function openBulk() {
+      if (locked()) { toast('الشهر مقفول بعد القبض 🔒'); return; }
       const dim = new Date(y, m + 1, 0).getDate();
       let sel = 'w';
       sheet(`<h2>تسجيل أيام كتير — ${Calc.MONTHS[m]}</h2>
@@ -255,6 +365,7 @@ window.Account = (() => {
             const kk = key() + '-' + d;
             if (clear) { delete data.days[kk]; delete data.ot[kk]; } else data.days[kk] = sel;
           }
+          notify('اتعدل تسجيل أيام في ' + Calc.MONTHS[m], 'bulk-' + key());
           closeSheets(); changed(); toast('تم ✓');
         };
         $('#bGo', el).onclick = () => apply(false);
@@ -265,7 +376,8 @@ window.Account = (() => {
     function openCompare() {
       const ks = new Set([
         ...Object.keys(data.days).map(d => d.slice(0, d.lastIndexOf('-'))),
-        ...Object.keys(data.adv).filter(k => (data.adv[k] || []).length)
+        ...Object.keys(data.adv).filter(k => (data.adv[k] || []).length),
+        ...Object.keys(data.adj || {}).filter(k => (data.adj[k] || []).length)
       ]);
       const arr = [...ks].sort().reverse().map(k => ({ k, ...Calc.month(data, k) }));
       const mx = Math.max(1, ...arr.map(r => r.net));

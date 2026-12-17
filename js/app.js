@@ -11,6 +11,28 @@
   let y = now.getFullYear(), m = now.getMonth();
   let attDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
+  let cloudRequests = [];
+  let managerUnlocked = !Store.pin.get();
+
+  /* إشعار للعامل عند أي تغيير في حسابه (بيتدمج لنفس اليوم/النوع) */
+  function notifyWorker(w, text, nkey) {
+    if (!w || !w.data) return;
+    w.data.notifications = w.data.notifications || [];
+    if (nkey) {
+      const today = Calc.todayKey();
+      const ex = w.data.notifications.find(n => n.key === nkey && new Date(n.t).toDateString() === new Date().toDateString());
+      if (ex) { ex.text = text; ex.t = Date.now(); return; }
+    }
+    w.data.notifications.push({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, t: Date.now(), key: nkey || '' });
+    w.data.notifications = w.data.notifications.slice(-60);
+  }
+  const lockedMonth = (w, k) => Calc.isPaid(w.data, k || monthKey());
+  function toastUndo(msg) {
+    toast(msg, Store.canUndo() ? { label: 'تراجع', fn: doUndo } : null);
+  }
+  function doUndo() {
+    if (Store.undo()) { render(); toast('اترجع ✓'); }
+  }
 
   /* المظهر */
   const look = Object.assign({ t: 'auto' }, Store.look.get());
@@ -31,7 +53,8 @@
       const i = $('#clIn'), o = $('#clOut');
       if (i) i.classList.toggle('hide', !s.ok || !!s.user);
       if (o) o.classList.toggle('hide', !s.user); },
-    busy: UI.busy, busyOff: UI.busyOff
+    busy: UI.busy, busyOff: UI.busyOff,
+    onCloudRequests: list => { cloudRequests = list || []; if (role === 'manager' && !openWorkerId) render(); }
   };
   Store.onSave(root => {
     if (role !== 'manager') return;
@@ -51,6 +74,20 @@
   const attKey = () => dateKey(attDate);
   const isAttToday = () => attKey() === Calc.todayKey();
   const payroll = () => Store.workers().reduce((t, w) => t + Calc.month(w.data, monthKey()).net, 0);
+  function payrollParts() {
+    const k = monthKey(); let base = 0, otp = 0, adv = 0, bonus = 0, deduct = 0, paid = 0, net = 0;
+    Store.workers().forEach(w => {
+      const c = Calc.month(w.data, k);
+      base += c.base; otp += c.otp; adv += c.adv; bonus += c.bonus; deduct += c.deduct; net += c.net;
+      if (c.paid) paid += c.net;
+    });
+    return { base, otp, adv, bonus, deduct, paid, remaining: net - paid, net };
+  }
+  const pendingRequests = () => {
+    const local = Store.requests.get().filter(r => r.status === 'pending');
+    const seen = new Set(local.map(r => r.id));
+    return [...local, ...cloudRequests.filter(r => r.status === 'pending' && !seen.has(r.id))];
+  };
 
   /* ---------- تسجيل الدخول ---------- */
   function renderLogin() {
@@ -67,11 +104,32 @@
     </div>`;
     $('#eLogin').onclick = workerLogin;
     $('#eCode').addEventListener('keydown', e => { if (e.key === 'Enter') workerLogin(); });
-    $('#eManager').onclick = () => {
-      role = 'manager'; tab = 'home';
-      Store.session.set({ role: 'manager' });
-      render();
-    };
+    $('#eManager').onclick = enterManager;
+  }
+  function enterManager() {
+    if (Store.pin.get() && !managerUnlocked) return openPinGate();
+    role = 'manager'; tab = 'home';
+    Store.session.set({ role: 'manager' });
+    Store.autoBackups.daily();
+    render();
+  }
+  async function pinHash(pin) { return sha256hex('pin|' + pin); }
+  function openPinGate() {
+    sheet(`<h2>${icon('lock')} دخول المدير</h2>
+      <div class="field"><label>الرقم السري</label>
+        <div class="input"><input id="pinIn" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>
+      <div class="err" id="pinErr"></div>
+      <button class="btn accent" id="pinGo">دخول</button>`, el => {
+      $('#pinIn', el).focus();
+      const go = async () => {
+        const v = $('#pinIn', el).value.trim();
+        if (await pinHash(v) === Store.pin.get()) {
+          managerUnlocked = true; closeSheets(); enterManager();
+        } else $('#pinErr', el).textContent = 'الرقم السري غلط';
+      };
+      $('#pinGo', el).onclick = go;
+      $('#pinIn', el).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    });
   }
 
   async function workerLogin() {
@@ -121,6 +179,7 @@
       Account.render($('#acctRoot'), {
         name: w.name, data: w.data, y, m,
         onChange: () => Store.save(),
+        onNotify: (text, nkey) => notifyWorker(w, text, nkey),
         onBack: () => { openWorkerId = null; render(); }
       });
       bindNav();
@@ -131,10 +190,13 @@
       : settingsHTML();
     app.innerHTML = `<div class="view">
       <div class="topbar"><div class="logo">${icon('factory')}</div><div class="brand">حساب الشغل</div>
-      <div class="sp"></div><button class="text-btn" id="mgrOut">خروج</button></div>
+      <div class="sp"></div>
+      ${Store.canUndo() ? `<button class="text-btn" id="mgrUndo">${icon('undo')} تراجع</button>` : ''}
+      <button class="text-btn" id="mgrOut">خروج</button></div>
       ${body}</div>` + bottomNav();
     bindNav();
-    $('#mgrOut').onclick = () => { Store.session.set(null); renderLogin(); };
+    $('#mgrOut').onclick = () => { managerUnlocked = !Store.pin.get(); Store.session.set(null); renderLogin(); };
+    const undoBtn = $('#mgrUndo'); if (undoBtn) undoBtn.onclick = doUndo;
     bindManager();
   }
   function bottomNav() {
@@ -154,11 +216,18 @@
       <button data-mnav="-1" aria-label="الشهر اللي قبله">${icon('left')}</button></div>`;
   }
   function heroHTML() {
+    const pp = payrollParts();
     return `<section class="hero rise">
       <div class="hero-row"><div>
         <div class="lbl">إجمالي مرتبات ${Calc.MONTHS[m]}</div>
         <div class="big"><span id="dashTotal">٠</span> <small>جنيه</small></div>
-        <div class="sub" id="dashMeta">${Calc.fmt(Store.workers().length)} عامل</div>
+        <div class="sub" id="dashMeta">${Calc.fmt(Store.workers().length)} عامل · اتقبض ${Calc.fmt(pp.paid)} · باقي ${Calc.fmt(pp.remaining)}</div>
+        <div class="hero-split">
+          <span>أساسي ${Calc.fmt(pp.base)}</span><span>إضافي ${Calc.fmt(pp.otp)}</span>
+          ${pp.bonus ? `<span>مكافآت ${Calc.fmt(pp.bonus)}</span>` : ''}
+          ${pp.deduct ? `<span>خصومات ${Calc.fmt(pp.deduct)}</span>` : ''}
+          <span>سلف ${Calc.fmt(pp.adv)}</span>
+        </div>
       </div>${monthNavHTML()}</div></section>`;
   }
   function quickAddHTML() {
@@ -176,10 +245,11 @@
     const tk = attKey();
     return Store.workers().map((w, i) => {
       const v = w.data.days[tk] || '';
-      const label = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب' }[v] || 'لسه ما اتسجلش';
+      const label = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب', l: 'إجازة' }[v] || 'لسه ما اتسجلش';
+      const lk = lockedMonth(w, tk.slice(0, 7));
       return `<div class="attrow" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
-        <div class="attrow-top"><span class="name">${esc(w.name)}</span>
-        <span class="st ${v ? 'done' : ''}">${label}</span></div>
+        <div class="attrow-top"><span class="name-wrap">${UI.avatar(w.name, 'sm')}<span class="name">${esc(w.name)}</span></span>
+        <span class="st ${v ? 'done' : ''}">${lk ? '🔒 ' : ''}${label}</span></div>
         <div class="status-grid">${Account.STATUS.map(([s, l, ic]) =>
           `<button data-s="${s}" class="${v === s ? 'on' : ''}">${icon(ic)}${l}</button>`).join('')}</div>
         <div class="ot-row"><button class="chip-btn adv" data-adv>سلفة</button><span>إضافي</span>
@@ -193,13 +263,17 @@
     return list.map((w, i) => {
       const c = Calc.month(w.data, k);
       return `<div class="wrow ${w.id === Store.root.activeId ? 'active' : ''}" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
-        <div class="wrow-top"><span class="name">${esc(w.name)}</span>
+        <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name)}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض 🔒</span>' : ''}</span>
         <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span></div>
         <div class="meta"><span>الكود</span><span class="code">${esc(w.code)}</span>
-          <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
+          <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
+        ${c.adv > c.gross && c.adv > 0 ? '<div class="warn" style="margin-top:9px">⚠️ السلف أكبر من إجمالي الشهر</div>' : ''}
         <div class="acts">
           <button class="chip-btn open" data-act="open">فتح الحساب</button>
           <button class="chip-btn adv" data-act="adv">سلفة</button>
+          <button class="chip-btn" data-act="adj">مكافأة / خصم</button>
+          <button class="chip-btn ${c.paid ? 'paid-on' : ''}" data-act="paid">${c.paid ? 'إلغاء القبض' : 'تم القبض'}</button>
+          <button class="chip-btn" data-act="slip">كشف قبض</button>
           <button class="chip-btn" data-act="copy">نسخ الكود</button>
           <button class="chip-btn" data-act="edit">تعديل</button>
           <button class="chip-btn del" data-act="del">حذف</button>
@@ -209,7 +283,11 @@
   function homeHTML() {
     const title = isAttToday() ? 'حضور النهاردة'
       : 'حضور ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
+    const unreg = Store.workers().filter(w => !w.data.days[attKey()]).length;
+    const reqs = pendingRequests().length;
     return `${heroHTML()}
+      ${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني</button>` : ''}
+      ${unreg ? `<div class="banner" id="unregBanner">⚠️ لسه ${Calc.fmt(unreg)} ما اتسجلوش ${isAttToday() ? 'النهاردة' : 'في اليوم ده'}</div>` : ''}
       <div class="sec-head"><h2 id="attTitle">${title}</h2>
         <div class="day-nav">
           <button id="dayNext" aria-label="اليوم اللي بعده" ${isAttToday() ? 'disabled' : ''}>${icon('right')}</button>
@@ -231,6 +309,10 @@
       <button class="menu-row" id="sBackup"><span class="oi">${icon('save')}</span>نسخة احتياطية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sLook"><span class="oi">${icon('sun')}</span>المظهر<span class="chev">${icon('left')}</span></button>
+      <button class="menu-row" id="sCsv"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
+      <button class="menu-row" id="sPin"><span class="oi">${icon('lock')}</span>قفل المدير${Store.pin.get() ? ' · شغال' : ''}<span class="chev">${icon('left')}</span></button>
+      <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
+      ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
     </div>`;
   }
 
@@ -271,8 +353,12 @@
     const markAll = $('#markAll');
     if (markAll) markAll.onclick = () => {
       const tk = attKey();
-      Store.workers().forEach(w => { w.data.days[tk] = 'w'; });
-      Store.save(); render(); toast('الكل حضر ✓');
+      Store.workers().forEach(w => {
+        if (lockedMonth(w, tk.slice(0, 7))) return;
+        w.data.days[tk] = 'w';
+        notifyWorker(w, 'اتسجل يوم ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()] + ': حضر', 'att-' + tk);
+      });
+      Store.save(); render(); toastUndo('الكل حضر ✓');
     };
     bindAttendance(); bindWorkerRows();
     const bind = (sel, fn) => { const e = $(sel); if (e) e.onclick = fn; };
@@ -280,21 +366,34 @@
     bind('#sBackup', openBackup);
     bind('#sCloud', openCloud);
     bind('#sLook', openLook);
+    bind('#sCsv', exportCsv);
+    bind('#sPin', openPinSettings);
+    bind('#sAutoBk', openAutoBackups);
+    bind('#sUndo', doUndo);
+    bind('#reqStrip', openRequests);
   }
   function bindAttendance() {
     $$('#homeAttList .attrow').forEach(row => {
       const w = Store.worker(row.dataset.wid), tk = attKey();
       const advBtn = $('[data-adv]', row);
       if (advBtn) advBtn.onclick = () => openAdvance(w);
+      const dayLbl = Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
       $$('[data-s]', row).forEach(b => b.onclick = () => {
-        if (w.data.days[tk] === b.dataset.s) { delete w.data.days[tk]; delete w.data.ot[tk]; }
-        else w.data.days[tk] = b.dataset.s;
+        if (lockedMonth(w, tk.slice(0, 7))) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+        if (w.data.days[tk] === b.dataset.s) { delete w.data.days[tk]; delete w.data.ot[tk]; notifyWorker(w, 'اتمسح تسجيل يوم ' + dayLbl, 'att-' + tk); }
+        else {
+          w.data.days[tk] = b.dataset.s;
+          const lbl = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب', l: 'إجازة' }[b.dataset.s];
+          notifyWorker(w, 'اتسجل يوم ' + dayLbl + ': ' + lbl, 'att-' + tk);
+        }
         Store.save(); render();
       });
       $$('[data-ot]', row).forEach(b => b.onclick = () => {
+        if (lockedMonth(w, tk.slice(0, 7))) { toast('الشهر مقفول بعد القبض 🔒'); return; }
         let v = (w.data.ot[tk] || 0) + Number(b.dataset.ot) * 0.5;
         v = Math.max(0, Math.min(24, v));
         if (v) w.data.ot[tk] = v; else delete w.data.ot[tk];
+        notifyWorker(w, 'إضافي يوم ' + dayLbl + ': ' + Calc.fmt(v) + ' ساعة', 'ot-' + tk);
         Store.save(); render();
       });
     });
@@ -305,13 +404,16 @@
       $$('[data-act]', row).forEach(b => b.onclick = async () => {
         const act = b.dataset.act;
         if (act === 'adv') openAdvance(w);
+        else if (act === 'adj') openAdjOutside(w);
+        else if (act === 'paid') togglePaidOutside(w);
+        else if (act === 'slip') openPayslip(w);
         else if (act === 'open') { Store.setActive(w.id); openWorkerId = w.id; render(); window.scrollTo({ top: 0 }); }
         else if (act === 'copy') copyText(w.code);
         else if (act === 'edit') openEditWorker(w);
         else if (act === 'del') {
           if (await confirmBox('حذف ' + w.name + ' وحسابه نهائياً؟', 'حذف')) {
             if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(w.name, w.code);
-            Store.deleteWorker(w.id); render(); toast('اتحذف ✓');
+            Store.deleteWorker(w.id); render(); toastUndo('اتحذف ✓');
           }
         }
       });
@@ -334,10 +436,14 @@
         if (!(v > 0)) { $('#qAdvErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#qAdvErr', el).textContent = 'اختار التاريخ'; return; }
         const k = date.slice(0, 7);
+        if (lockedMonth(w, k)) { $('#qAdvErr', el).textContent = 'الشهر ده اتقبض ومقفول 🔒'; return; }
         (w.data.adv[k] = w.data.adv[k] || []).push({
           id: Date.now(), amt: v, note: $('#qAdvNote', el).value.trim(), date
         });
-        Store.save(); closeSheets(); render(); toast('اتضافت سلفة ' + w.name + ' ✓');
+        notifyWorker(w, 'اتضافت سلفة ' + Calc.fmt(v) + ' جنيه');
+        Store.save(); closeSheets(); render();
+        toastUndo(Calc.advSum(w.data, k) > Calc.month(w.data, k).gross
+          ? '⚠️ سلف ' + w.name + ' عدّت إجمالي الشهر' : 'اتضافت سلفة ' + w.name + ' ✓');
       };
     });
   }
@@ -356,7 +462,7 @@
         </div></div>
       <div class="field"><label>الكود</label>
         <div class="input"><input id="wCode" type="text" value="${esc(w.code)}" style="direction:ltr;text-align:end">
-        <button class="chip-btn" id="wGen" type="button">توليد</button></div></div>
+        <button class="chip-btn" id="wGen" type="button">كود جديد</button></div></div>
       <div class="err" id="wMsg"></div>
       <button class="btn accent" id="wSave">حفظ</button>`, el => {
       let mode = s.mode;
@@ -373,15 +479,78 @@
         const clash = Store.workers().some(x => x.id !== w.id
           && Store.normName(x.name) === name && String(x.code).toUpperCase() === code);
         if (clash) { $('#wMsg', el).textContent = 'الاسم والكود دول مستخدمين لعامل تاني'; return; }
-        if ((name !== w.name || code !== w.code) && window.cloudDeleteWorkerView)
+        const codeChanged = name !== w.name || code !== w.code;
+        if (codeChanged && window.cloudDeleteWorkerView)
           window.cloudDeleteWorkerView(w.name, w.code);
         w.name = name; w.code = code;
+        if (codeChanged) notifyWorker(w, 'اتغير كود دخولك، الكود الجديد: ' + code);
+        notifyWorker(w, 'اتعدلت بياناتك: سعر اليوم ' + Calc.fmt(Store.num($('#wRate', el).value)) + ' جنيه', 'edit-' + Calc.todayKey());
         const rate = Store.num($('#wRate', el).value), stand = Store.num($('#wStand', el).value);
         w.data.last = { ...w.data.last, mode, rate, stRate: stand };
         const cur = w.data.settings[monthKey()];
         if (cur) w.data.settings[monthKey()] = { ...cur, mode, rate, stRate: stand };
-        Store.save(); closeSheets(); render(); toast('اتحفظ ✓');
+        Store.save(); closeSheets(); render(); toastUndo('اتحفظ ✓');
       };
+    });
+  }
+  function openAdjOutside(w) {
+    const k = monthKey();
+    if (lockedMonth(w, k)) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+    let kind = 'bonus';
+    sheet(`<h2>مكافأة / خصم — ${esc(w.name)}</h2>
+      <div class="seg" id="oAdjKind">
+        <button data-kind="bonus" class="on">مكافأة</button>
+        <button data-kind="deduct">خصم</button>
+      </div>
+      <div class="field"><label>المبلغ</label>
+        <div class="input"><input id="oAdjAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>
+      <div class="two">
+        <div class="input"><input id="oAdjNote" type="text" placeholder="ملاحظة" style="font-size:15px"></div>
+        <div class="input"><input id="oAdjDate" type="date" value="${isoDate(new Date())}" style="font-size:14px"></div>
+      </div>
+      <div class="err" id="oAdjErr"></div>
+      <button class="btn accent" id="oAdjAdd">إضافة</button>`, el => {
+      $$('#oAdjKind button', el).forEach(b => b.onclick = () => {
+        kind = b.dataset.kind;
+        $$('#oAdjKind button', el).forEach(x => x.classList.toggle('on', x === b));
+      });
+      $('#oAdjAmt', el).focus();
+      $('#oAdjAdd', el).onclick = () => {
+        const v = Number($('#oAdjAmt', el).value);
+        const date = $('#oAdjDate', el).value;
+        if (!(v > 0)) { $('#oAdjErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#oAdjErr', el).textContent = 'اختار التاريخ'; return; }
+        const kk = date.slice(0, 7);
+        if (lockedMonth(w, kk)) { $('#oAdjErr', el).textContent = 'الشهر ده اتقبض ومقفول 🔒'; return; }
+        (w.data.adj = w.data.adj || {}, w.data.adj[kk] = w.data.adj[kk] || []).push({
+          id: Date.now(), kind, amt: v, note: $('#oAdjNote', el).value.trim(), date
+        });
+        notifyWorker(w, (kind === 'bonus' ? 'اتضافت مكافأة ' : 'اتخصم ') + Calc.fmt(v) + ' جنيه');
+        Store.save(); closeSheets(); render(); toastUndo('اتضافت ✓');
+      };
+    });
+  }
+  async function togglePaidOutside(w) {
+    const k = monthKey();
+    if (lockedMonth(w, k)) {
+      if (!(await confirmBox('إلغاء قبض ' + w.name + ' وفتح الشهر للتعديل؟', 'إلغاء القبض'))) return;
+      delete w.data.paid[k];
+      notifyWorker(w, 'اتلغى قبض ' + Calc.MONTHS[m] + ' والشهر اتفتح');
+    } else {
+      w.data.paid = w.data.paid || {};
+      w.data.paid[k] = { t: Date.now() };
+      notifyWorker(w, 'اتقبض مرتب ' + Calc.MONTHS[m] + ' ✓');
+    }
+    Store.save(); render(); toastUndo(lockedMonth(w, k) ? 'تم القبض 🔒' : 'اتفتح الشهر');
+  }
+  function openPayslip(w) {
+    const text = Calc.payslipText(w.name, w.data, y, m);
+    sheet(`<h2>كشف قبض — ${esc(w.name)}</h2>
+      <textarea id="slipTa" readonly>${esc(text)}</textarea>
+      <button class="btn accent" id="slipShare" style="margin-top:12px">${icon('share')} مشاركة / واتساب</button>
+      <a class="btn ghost" style="margin-top:8px;text-decoration:none" target="_blank" rel="noopener"
+        href="https://wa.me/?text=${encodeURIComponent(text)}">واتساب</a>`, el => {
+      $('#slipShare', el).onclick = e => shareText($('#slipTa', el).value, e.currentTarget);
     });
   }
   function openAllSummary() {
@@ -466,12 +635,190 @@
     });
   }
 
+  function exportCsv() {
+    const k = monthKey();
+    const head = ['العامل','سعر اليوم','حضر','نص يوم','واقف','إجازة','غاب','ساعات إضافي','أساسي','إضافي','مكافآت','خصومات','إجمالي','سلف','صافي','الحالة'];
+    const rows = Store.workers().map(w => {
+      const c = Calc.month(w.data, k);
+      return [w.name, c.s.rate, c.w, c.h, c.sp, c.lv, c.a, c.oh, Calc.r2(c.base), Calc.r2(c.otp),
+        Calc.r2(c.bonus), Calc.r2(c.deduct), Calc.r2(c.gross), Calc.r2(c.adv), Calc.r2(c.net),
+        c.paid ? 'اتقبض' : 'لسه'];
+    });
+    const pp = payrollParts();
+    rows.push(['الإجمالي','','','','','','','',Calc.r2(pp.base),Calc.r2(pp.otp),Calc.r2(pp.bonus),Calc.r2(pp.deduct),
+      Calc.r2(pp.base + pp.otp + pp.bonus - pp.deduct),Calc.r2(pp.adv),Calc.r2(pp.net),'']);
+    const csv = '\uFEFF' + [head, ...rows]
+      .map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = u;
+    a.download = 'مرتبات-' + k + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast('اتنزل كشف المرتبات ✓');
+  }
+  function openPinSettings() {
+    const has = !!Store.pin.get();
+    sheet(`<h2>${icon('lock')} قفل المدير</h2>
+      ${has ? `<div class="field"><label>الرقم السري الحالي</label>
+        <div class="input"><input id="pinCur" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>` : ''}
+      <div class="field"><label>${has ? 'رقم سري جديد' : 'رقم سري (٤ أرقام)'}</label>
+        <div class="input"><input id="pinNew" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>
+      <div class="err" id="pinMsg"></div>
+      <button class="btn accent" id="pinSave">${has ? 'تغيير الرقم السري' : 'تفعيل القفل'}</button>
+      ${has ? '<button class="btn ghost" id="pinRemove" style="margin-top:8px">إلغاء القفل</button>' : ''}`, el => {
+      const verify = async () => !has || await pinHash($('#pinCur', el).value.trim()) === Store.pin.get();
+      $('#pinSave', el).onclick = async () => {
+        if (!(await verify())) { $('#pinMsg', el).textContent = 'الرقم السري الحالي غلط'; return; }
+        const v = $('#pinNew', el).value.trim();
+        if (!/^\d{4}$/.test(v)) { $('#pinMsg', el).textContent = 'اكتب ٤ أرقام'; return; }
+        Store.pin.set(await pinHash(v)); managerUnlocked = true;
+        closeSheets(); render(); toast('اتفعّل قفل المدير 🔒');
+      };
+      const rm = $('#pinRemove', el);
+      if (rm) rm.onclick = async () => {
+        if (!(await verify())) { $('#pinMsg', el).textContent = 'الرقم السري الحالي غلط'; return; }
+        Store.pin.set(''); closeSheets(); render(); toast('اتلغى القفل');
+      };
+    });
+  }
+  function openAutoBackups() {
+    const list = Store.autoBackups.list().slice().reverse();
+    sheet(`<h2>نسخ تلقائية يومية</h2>
+      ${list.length ? list.map((b, i) => `<div class="list-row"><div><b>${esc(b.date)}</b>
+        <small>${Calc.fmt((b.root.workers || []).length)} عامل</small></div>
+        <span style="display:flex;gap:7px">
+          <button class="chip-btn" data-bkdown="${i}">تنزيل</button>
+          <button class="chip-btn dark" data-bkrestore="${i}">استرجاع</button>
+        </span></div>`).join('') : '<div class="empty">لسه مفيش نسخ</div>'}`, el => {
+      $$('[data-bkdown]', el).forEach(btn => btn.onclick = () => {
+        const b = list[Number(btn.dataset.bkdown)];
+        const u = URL.createObjectURL(new Blob([JSON.stringify(b.root, null, 1)], { type: 'application/json' }));
+        const a = document.createElement('a'); a.href = u; a.download = 'shoghl-manager-' + b.date + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 4000);
+      });
+      $$('[data-bkrestore]', el).forEach(btn => btn.onclick = async () => {
+        const b = list[Number(btn.dataset.bkrestore)];
+        if (!(await confirmBox('استرجاع نسخة ' + b.date + '؟', 'استرجاع'))) return;
+        Store.replace(b.root); Store.save(); closeSheets(); render(); toastUndo('اتسترجعت نسخة ' + b.date + ' ✓');
+      });
+    });
+  }
+  async function matchRequestWorker(req) {
+    if (req.workerId) return Store.workers().find(w => w.id === req.workerId) || null;
+    for (const w of Store.workers()) {
+      if (await sha256hex(Store.normName(w.name) + '|' + String(w.code).trim().toUpperCase()) === req.hash) return w;
+    }
+    return null;
+  }
+  function openRequests() {
+    const drawSheet = async () => {
+      const reqs = pendingRequests();
+      const rows = [];
+      for (const r of reqs) {
+        const w = await matchRequestWorker(r);
+        rows.push({ r, w });
+      }
+      sheet(`<h2>طلبات العمال</h2>
+        ${rows.length ? rows.map(({ r, w }, i) => `<div class="req-row">
+          <div class="name-wrap">${UI.avatar(r.name || (w && w.name) || '؟', 'sm')}
+            <b>${esc(r.name || (w && w.name) || 'عامل')}</b></div>
+          <div style="margin-top:6px;font-weight:800">${r.kind === 'advance'
+            ? 'طلب سلفة ' + Calc.fmt(r.amt) + ' جنيه'
+            : 'طلب إجازة ' + esc(r.date || '')}${r.note ? ' · ' + esc(r.note) : ''}</div>
+          ${w ? '' : '<div class="warn" style="margin-top:8px">العامل ده مش موجود عندك</div>'}
+          <div class="acts">
+            <button class="chip-btn dark" data-req-ok="${i}" ${w ? '' : 'disabled'}>موافقة</button>
+            <button class="chip-btn del" data-req-no="${i}">رفض</button>
+          </div></div>`).join('') : '<div class="empty">مفيش طلبات</div>'}`, el => {
+        const resolve = async (i, approve) => {
+          const { r, w } = rows[i];
+          if (approve && w) {
+            if (r.kind === 'advance') {
+              const date = isoDate(new Date()), k = date.slice(0, 7);
+              if (lockedMonth(w, k)) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+              (w.data.adv[k] = w.data.adv[k] || []).push({ id: Date.now(), amt: Number(r.amt) || 0, note: r.note || 'طلب سلفة', date });
+              notifyWorker(w, 'اتقبل طلب السلفة واتضافت ' + Calc.fmt(r.amt) + ' جنيه');
+            } else {
+              const date = r.date || isoDate(new Date()), k = date.slice(0, 7);
+              if (lockedMonth(w, k)) { toast('الشهر مقفول بعد القبض 🔒'); return; }
+              const dk = k + '-' + Number(date.split('-')[2]);
+              w.data.days[dk] = 'l';
+              notifyWorker(w, 'اتقبل طلب الإجازة يوم ' + date + ' ✓');
+            }
+          } else if (w) {
+            notifyWorker(w, r.kind === 'advance' ? 'اترفض طلب السلفة' : 'اترفض طلب الإجازة');
+          }
+          const local = Store.requests.get().map(x => x.id === r.id ? { ...x, status: approve ? 'approved' : 'rejected' } : x);
+          Store.requests.set(local);
+          if (r.cloud && window.cloudResolveRequest) window.cloudResolveRequest(r.id, approve ? 'approved' : 'rejected');
+          cloudRequests = cloudRequests.filter(x => x.id !== r.id);
+          Store.save(); render(); toastUndo(approve ? 'اتقبل الطلب ✓' : 'اترفض الطلب');
+          if (pendingRequests().length) drawSheet(); else closeSheets();
+        };
+        $$('[data-req-ok]', el).forEach(b => b.onclick = () => resolve(Number(b.dataset.reqOk), true));
+        $$('[data-req-no]', el).forEach(b => b.onclick = () => resolve(Number(b.dataset.reqNo), false));
+      });
+    };
+    drawSheet();
+  }
+
   /* ---------- العامل (قراءة فقط) ---------- */
+  function workerCreds() {
+    const ses = Store.session.get() || {};
+    return { name: ses.name || workerView.name, code: ses.code || '' };
+  }
+  function unreadCount() {
+    const read = new Set(Store.notifRead.get());
+    return (workerView.data.notifications || []).filter(n => !read.has(n.id)).length;
+  }
+  function openNotifications() {
+    const read = new Set(Store.notifRead.get());
+    const list = (workerView.data.notifications || []).slice().reverse();
+    sheet(`<h2>${icon('bell')} الإشعارات</h2>
+      ${list.length ? list.map(n => `<div class="notif-row ${read.has(n.id) ? '' : 'unread'}">
+        <div>${esc(n.text)}<small>${n.t ? new Date(n.t).toLocaleString('ar-EG') : ''}</small></div></div>`).join('')
+        : '<div class="empty">مفيش إشعارات</div>'}`);
+    Store.notifRead.set([...read, ...list.map(n => n.id)]);
+    setTimeout(render, 350);
+  }
+  function openWorkerRequest(kind) {
+    const isAdv = kind === 'advance';
+    sheet(`<h2>${isAdv ? 'طلب سلفة' : 'طلب إجازة'}</h2>
+      ${isAdv ? `<div class="field"><label>المبلغ</label>
+        <div class="input"><input id="rqAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>`
+        : `<div class="field"><label>يوم الإجازة</label>
+        <div class="input"><input id="rqDate" type="date" value="${isoDate(new Date())}"></div></div>`}
+      <div class="field"><label>ملاحظة</label>
+        <div class="input"><input id="rqNote" type="text" placeholder="ملاحظة"></div></div>
+      <div class="err" id="rqErr"></div>
+      <button class="btn accent" id="rqSend">إرسال الطلب</button>`, el => {
+      $('#rqSend', el).onclick = async () => {
+        const amt = isAdv ? Number($('#rqAmt', el).value) : 0;
+        const date = isAdv ? isoDate(new Date()) : $('#rqDate', el).value;
+        if (isAdv && !(amt > 0)) { $('#rqErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+        if (!isAdv && !/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#rqErr', el).textContent = 'اختار اليوم'; return; }
+        const { name, code } = workerCreds();
+        const req = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name, code, kind, amt, note: $('#rqNote', el).value.trim(), date, status: 'pending', t: Date.now() };
+        const localWorker = Store.findByLogin(name, code);
+        if (localWorker) req.workerId = localWorker.id;
+        const list = Store.requests.get(); list.push(req); Store.requests.set(list);
+        if (window.cloudSubmitRequest && code) {
+          try { await window.cloudSubmitRequest(req); } catch (e) {}
+        }
+        closeSheets(); toast('اتبعت الطلب للمدير ✓');
+      };
+    });
+  }
   function renderWorker() {
     app.className = 'no-nav';
     app.innerHTML = '<div id="acctRoot"></div>';
     Account.render($('#acctRoot'), {
       name: workerView.name, data: workerView.data, readonly: true, y, m,
+      unread: unreadCount(),
+      onBell: openNotifications,
+      onRequest: openWorkerRequest,
       onLogout: () => { Store.session.set(null); renderLogin(); }
     });
   }
@@ -484,7 +831,7 @@
 
   /* بداية التشغيل: استرجاع الجلسة */
   const ses = Store.session.get();
-  if (ses && ses.role === 'manager') { role = 'manager'; render(); }
+  if (ses && ses.role === 'manager' && managerUnlocked) { role = 'manager'; Store.autoBackups.daily(); render(); }
   else if (ses && ses.role === 'worker' && ses.name && ses.code) {
     const local = Store.findByLogin(ses.name, ses.code);
     const cache = Store.workerCache.get();

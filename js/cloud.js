@@ -11,7 +11,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
   const B = 'https://www.gstatic.com/firebasejs/10.14.1/';
   const [{ initializeApp },
     { getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut },
-    { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot }] =
+    { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection, addDoc, query, where, updateDoc }] =
     await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
   const app = initializeApp(C), auth = getAuth(app), fs = getFirestore(app);
   let ref = null, unsub = null, t = null, pt = null, flow = false;
@@ -38,6 +38,26 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
         }));
       } catch (e) {}
     }, 1500);
+  };
+  /* طلبات العمال: العامل يكتب طلب، والمدير يقرأ الطلبات المعلقة */
+  window.cloudSubmitRequest = async req => {
+    const hash = await viewId(req.name, req.code);
+    await addDoc(collection(fs, 'requests'), {
+      hash, name: req.name, kind: req.kind, amt: Number(req.amt) || 0,
+      note: String(req.note || ''), date: String(req.date || ''),
+      status: 'pending', t: Date.now()
+    });
+  };
+  let reqUnsub = null;
+  window.cloudWatchRequests = cb => {
+    if (reqUnsub) reqUnsub();
+    const q = query(collection(fs, 'requests'), where('status', '==', 'pending'));
+    reqUnsub = onSnapshot(q, snap => {
+      cb(snap.docs.map(d => ({ id: d.id, cloud: true, ...d.data() })));
+    }, () => {});
+  };
+  window.cloudResolveRequest = async (id, status) => {
+    try { await updateDoc(doc(fs, 'requests', id), { status, resolvedAt: Date.now() }); } catch (e) {}
   };
   window.cloudDeleteWorkerView = async (name, code) => {
     if (!auth.currentUser) return;
@@ -95,6 +115,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
     if (!u) { ok(null, 'مش مسجل دخول.'); return; }
     if (!isManager()) return;
     ref = doc(fs, 'users', u.uid);
+    if (M().onCloudRequests) window.cloudWatchRequests(list => M().onCloudRequests(list));
     ok(u, 'مسجل بـ ' + u.email + '. بيتزامن…');
     unsub = onSnapshot(ref, s => {
       if (s.metadata.hasPendingWrites || !isManager()) return;

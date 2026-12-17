@@ -23,7 +23,12 @@ window.UI = (() => {
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     edit: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 00-3-3L5 17zM13.5 6.5l3 3"/>',
     cloud: '<path d="M7 18h10a4 4 0 000-8 6 6 0 00-11.5 1.5A3.5 3.5 0 007 18z"/>',
-    out: '<path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9"/>'
+    out: '<path d="M9 21H6a2 2 0 01-2-2V5a2 2 0 012-2h3M16 17l5-5-5-5M21 12H9"/>',
+    bell: '<path d="M6 17v-6a6 6 0 0112 0v6l2 2H4zM10 21h4"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    undo: '<path d="M9 14L4 9l5-5M4 9h9a7 7 0 017 7v1"/>',
+    gift: '<rect x="4" y="10" width="16" height="10"/><path d="M12 10v10M4 6h16v4H4zM12 6a3 3 0 113-3c0 2-3 3-3 3zM12 6a3 3 0 10-3-3c0 2 3 3 3 3z"/>',
+    leave: '<path d="M12 3v3M12 6c-4 0-7 3-7 7h14c0-4-3-7-7-7zM5 20h14M12 13v7"/>'
   };
   const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k] || ''}</svg>`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,11 +36,24 @@ window.UI = (() => {
   const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, action) {
     let t = $('#toast');
     if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
-    t.textContent = msg; t.classList.add('on');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+    t.innerHTML = '';
+    const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+    if (action) {
+      const b = document.createElement('button'); b.className = 'toast-act'; b.textContent = action.label;
+      b.onclick = () => { t.classList.remove('on'); action.fn(); };
+      t.appendChild(b);
+    }
+    t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4500 : 2200);
+  }
+  const AV_COLORS = ['#e4571d','#54677c','#96690f','#5b7a4a','#7a4a6b','#3f6b6b','#a63d2a','#4a5a8a'];
+  function avatar(name, cls) {
+    const n = String(name || '؟').trim();
+    let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return `<span class="avatar ${cls || ''}" style="background:${AV_COLORS[h % AV_COLORS.length]}">${esc(n[0] || '؟')}</span>`;
   }
   function busy(msg, done) {
     let b = $('#busy');
@@ -101,5 +119,5 @@ window.UI = (() => {
     requestAnimationFrame(tick);
   }
 
-  return { icon, esc, $, $$, toast, busy, busyOff, sheet, closeSheets, confirmBox, shareText, copyText, countUp };
+  return { icon, esc, $, $$, toast, busy, busyOff, sheet, closeSheets, confirmBox, shareText, copyText, countUp, avatar };
 })();
