@@ -2,16 +2,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // بيانات المدير الكاملة (كل العمال): صاحبها بس يقرأ ويكتب
-    match /users/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    // مدير واحد بس: حساب الإيميل وكلمة السر بتاع عبدو
+    function isManager() {
+      return request.auth != null
+        && request.auth.token.email == 'abdokhalifame@gmail.com';
     }
 
-    // نسخة العامل للقراءة بس. اسم المستند بصمة SHA-256 من
-    // (اسم العامل + كود العامل) فمحدش يقدر يخمّنه،
-    // والكتابة والحذف للمدير صاحب النسخة بس.
+    // بيانات المدير الكاملة (كل العمال): المدير صاحبها بس
+    match /users/{uid} {
+      allow read, write: if isManager() && request.auth.uid == uid;
+    }
+
     // طلبات العمال (سلفة / إجازة): العامل ينشئ طلب بس،
-    // والمدير المسجل يقرأ ويوافق أو يرفض.
+    // والمدير الواحد يقرأ ويوافق أو يرفض.
     match /requests/{id} {
       allow create: if request.resource.data.status == 'pending'
         && request.resource.data.kind in ['advance', 'leave']
@@ -21,15 +24,18 @@ service cloud.firestore {
         && request.resource.data.amt is number
         && request.resource.data.amt >= 0
         && request.resource.data.amt <= 1000000;
-      allow read, update: if request.auth != null;
+      allow read, update: if isManager();
       allow delete: if false;
     }
 
+    // نسخة العامل للقراءة بس. اسم المستند بصمة SHA-256 من
+    // (اسم العامل + كود العامل) فمحدش يقدر يخمّنه،
+    // والكتابة والحذف للمدير الواحد صاحب النسخة بس.
     match /workerViews/{id} {
       allow read: if true;
-      allow create, update: if request.auth != null
+      allow create, update: if isManager()
         && request.resource.data.owner == request.auth.uid;
-      allow delete: if request.auth != null
+      allow delete: if isManager()
         && resource.data.owner == request.auth.uid;
     }
   }

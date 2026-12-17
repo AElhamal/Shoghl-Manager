@@ -12,7 +12,8 @@
   let attDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
   let cloudRequests = [];
-  let managerUnlocked = !Store.pin.get();
+  const MANAGER_EMAIL = 'abdokhalifame@gmail.com';
+  let managerEmail = '';
 
   /* إشعار للعامل عند أي تغيير في حسابه (بيتدمج لنفس اليوم/النوع) */
   function notifyWorker(w, text, nkey) {
@@ -50,9 +51,14 @@
     setRoot: o => { Store.replace(o); if (role === 'manager') render(); },
     reset: () => { Store.clear(); Store.session.set(null); },
     ui: s => { cloudState = s; const el = $('#cloudMsg'); if (el) el.textContent = s.msg;
-      const i = $('#clIn'), o = $('#clOut');
-      if (i) i.classList.toggle('hide', !s.ok || !!s.user);
-      if (o) o.classList.toggle('hide', !s.user); },
+      const o = $('#clOut');
+      if (o) o.classList.toggle('hide', !s.user && !managerEmail); },
+    onManagerAuth: u => {
+      if (!u || String(u.email || '').toLowerCase() !== MANAGER_EMAIL) return;
+      managerEmail = MANAGER_EMAIL;
+      if (role === null) enterManager();
+      else if (role === 'manager') Store.session.set({ role: 'manager', email: MANAGER_EMAIL });
+    },
     busy: UI.busy, busyOff: UI.busyOff,
     onCloudRequests: list => { cloudRequests = list || []; if (role === 'manager' && !openWorkerId) render(); }
   };
@@ -94,42 +100,78 @@
     role = null; openWorkerId = null; workerView = null;
     app.className = 'no-nav';
     app.innerHTML = `<div class="view login" id="entry">
-      <div class="logo">${icon('factory')}</div>
-      <h1>حساب الشغل</h1>
+      <div class="logo" id="eLogo">${icon('factory')}</div>
+      <h1 id="eTitle">حساب الشغل</h1>
       <div class="field"><label>الاسم</label><div class="input"><input id="eName" type="text" autocomplete="username" placeholder="اسم العامل"></div></div>
       <div class="field"><label>الكود</label><div class="input"><input id="eCode" type="text" autocomplete="current-password" placeholder="الكود" style="direction:ltr;text-align:end"></div></div>
       <div class="err" id="eErr"></div>
       <button class="btn accent" id="eLogin">دخول</button>
-      <button class="mgr-link" id="eManager">دخول المدير</button>
     </div>`;
     $('#eLogin').onclick = workerLogin;
     $('#eCode').addEventListener('keydown', e => { if (e.key === 'Enter') workerLogin(); });
-    $('#eManager').onclick = enterManager;
+    /* تركاية مخفية: خمس دوسات بسرعة على الشعار أو العنوان تفتح دخول المدير */
+    let taps = [];
+    const secretTap = () => {
+      const t = Date.now();
+      taps = taps.filter(x => t - x < 2000);
+      taps.push(t);
+      if (taps.length >= 5) { taps = []; openManagerLogin(); }
+    };
+    $('#eLogo').addEventListener('click', secretTap);
+    $('#eTitle').addEventListener('click', secretTap);
   }
   function enterManager() {
-    if (Store.pin.get() && !managerUnlocked) return openPinGate();
-    role = 'manager'; tab = 'home';
-    Store.session.set({ role: 'manager' });
+    managerEmail = MANAGER_EMAIL;
+    role = 'manager'; tab = 'home'; openWorkerId = null;
+    Store.session.set({ role: 'manager', email: MANAGER_EMAIL });
     Store.autoBackups.daily();
+    closeSheets();
     render();
   }
-  async function pinHash(pin) { return sha256hex('pin|' + pin); }
-  function openPinGate() {
+  function openManagerLogin() {
     sheet(`<h2>${icon('lock')} دخول المدير</h2>
-      <div class="field"><label>الرقم السري</label>
-        <div class="input"><input id="pinIn" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>
-      <div class="err" id="pinErr"></div>
-      <button class="btn accent" id="pinGo">دخول</button>`, el => {
-      $('#pinIn', el).focus();
+      <div class="field"><label>اسم المستخدم</label>
+        <div class="input"><input id="mgrUser" type="email" autocomplete="username" placeholder="الإيميل" style="direction:ltr;text-align:end"></div></div>
+      <div class="field"><label>كلمة السر</label>
+        <div class="input"><input id="mgrPass" type="password" autocomplete="current-password" placeholder="كلمة السر" style="direction:ltr;text-align:end"></div></div>
+      <div class="err" id="mgrErr"></div>
+      <button class="btn accent" id="mgrGo">دخول</button>
+      <button class="btn ghost" id="mgrBack" style="margin-top:8px">رجوع</button>`, el => {
+      $('#mgrBack', el).onclick = closeSheets;
+      $('#mgrUser', el).focus();
       const go = async () => {
-        const v = $('#pinIn', el).value.trim();
-        if (await pinHash(v) === Store.pin.get()) {
-          managerUnlocked = true; closeSheets(); enterManager();
-        } else $('#pinErr', el).textContent = 'الرقم السري غلط';
+        const user = $('#mgrUser', el).value.trim().toLowerCase();
+        const pass = $('#mgrPass', el).value;
+        const err = $('#mgrErr', el);
+        if (!user || !pass) { err.textContent = 'اكتب اسم المستخدم وكلمة السر'; return; }
+        if (user !== MANAGER_EMAIL) { err.textContent = 'الحساب ده مش حساب المدير'; return; }
+        if (!window.cloudManagerSignIn) { err.textContent = 'لازم نت أول مرة عشان تسجل دخول'; return; }
+        err.textContent = '';
+        const btn = $('#mgrGo', el); btn.disabled = true; btn.textContent = 'جاري الدخول…';
+        try {
+          const u = await window.cloudManagerSignIn(user, pass);
+          if (!u || String(u.email || '').toLowerCase() !== MANAGER_EMAIL) {
+            err.textContent = 'الحساب ده مش حساب المدير'; return;
+          }
+          enterManager();
+        } catch (e) {
+          err.textContent = e && e.code === 'manager/not-allowed' ? 'الحساب ده مش حساب المدير'
+            : e && /network/.test(e.code || '') ? 'لازم نت أول مرة عشان تسجل دخول'
+            : 'اسم المستخدم أو كلمة السر غلط';
+        } finally { btn.disabled = false; btn.textContent = 'دخول'; }
       };
-      $('#pinGo', el).onclick = go;
-      $('#pinIn', el).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      $('#mgrGo', el).onclick = go;
+      $('#mgrPass', el).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+      $('#mgrUser', el).addEventListener('keydown', e => { if (e.key === 'Enter') $('#mgrPass', el).focus(); });
     });
+  }
+  async function managerLogout() {
+    Store.session.set(null);
+    managerEmail = '';
+    role = null; openWorkerId = null;
+    closeSheets();
+    renderLogin();
+    if (window.cloudSignOut) { try { await window.cloudSignOut(); } catch (e) {} }
   }
 
   async function workerLogin() {
@@ -195,7 +237,7 @@
       <button class="text-btn" id="mgrOut">خروج</button></div>
       ${body}</div>` + bottomNav();
     bindNav();
-    $('#mgrOut').onclick = () => { managerUnlocked = !Store.pin.get(); Store.session.set(null); renderLogin(); };
+    $('#mgrOut').onclick = managerLogout;
     const undoBtn = $('#mgrUndo'); if (undoBtn) undoBtn.onclick = doUndo;
     bindManager();
   }
@@ -310,7 +352,6 @@
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sLook"><span class="oi">${icon('sun')}</span>المظهر<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sCsv"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
-      <button class="menu-row" id="sPin"><span class="oi">${icon('lock')}</span>قفل المدير${Store.pin.get() ? ' · شغال' : ''}<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
     </div>`;
@@ -367,7 +408,6 @@
     bind('#sCloud', openCloud);
     bind('#sLook', openLook);
     bind('#sCsv', exportCsv);
-    bind('#sPin', openPinSettings);
     bind('#sAutoBk', openAutoBackups);
     bind('#sUndo', doUndo);
     bind('#reqStrip', openRequests);
@@ -614,11 +654,10 @@
   }
   function openCloud() {
     sheet(`<h2>الحساب والمزامنة</h2>
+      <div class="note">اسم المستخدم<br><b style="direction:ltr;display:inline-block">${esc(managerEmail || MANAGER_EMAIL)}</b></div>
       <div class="note" id="cloudMsg">${esc(cloudState.msg)}</div>
-      <button class="btn accent ${cloudState.ok && !cloudState.user ? '' : 'hide'}" id="clIn">تسجيل الدخول بحساب جوجل</button>
-      <button class="btn ghost ${cloudState.user ? '' : 'hide'}" id="clOut" style="margin-top:8px">تسجيل الخروج</button>`, el => {
-      $('#clIn', el).onclick = () => window.cloudSignIn && window.cloudSignIn();
-      $('#clOut', el).onclick = () => window.cloudSignOut && window.cloudSignOut();
+      <button class="btn ghost" id="clOut">تسجيل الخروج</button>`, el => {
+      $('#clOut', el).onclick = managerLogout;
     });
   }
   function openLook() {
@@ -655,31 +694,6 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(u), 4000);
     toast('اتنزل كشف المرتبات ✓');
-  }
-  function openPinSettings() {
-    const has = !!Store.pin.get();
-    sheet(`<h2>${icon('lock')} قفل المدير</h2>
-      ${has ? `<div class="field"><label>الرقم السري الحالي</label>
-        <div class="input"><input id="pinCur" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>` : ''}
-      <div class="field"><label>${has ? 'رقم سري جديد' : 'رقم سري (٤ أرقام)'}</label>
-        <div class="input"><input id="pinNew" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div></div>
-      <div class="err" id="pinMsg"></div>
-      <button class="btn accent" id="pinSave">${has ? 'تغيير الرقم السري' : 'تفعيل القفل'}</button>
-      ${has ? '<button class="btn ghost" id="pinRemove" style="margin-top:8px">إلغاء القفل</button>' : ''}`, el => {
-      const verify = async () => !has || await pinHash($('#pinCur', el).value.trim()) === Store.pin.get();
-      $('#pinSave', el).onclick = async () => {
-        if (!(await verify())) { $('#pinMsg', el).textContent = 'الرقم السري الحالي غلط'; return; }
-        const v = $('#pinNew', el).value.trim();
-        if (!/^\d{4}$/.test(v)) { $('#pinMsg', el).textContent = 'اكتب ٤ أرقام'; return; }
-        Store.pin.set(await pinHash(v)); managerUnlocked = true;
-        closeSheets(); render(); toast('اتفعّل قفل المدير 🔒');
-      };
-      const rm = $('#pinRemove', el);
-      if (rm) rm.onclick = async () => {
-        if (!(await verify())) { $('#pinMsg', el).textContent = 'الرقم السري الحالي غلط'; return; }
-        Store.pin.set(''); closeSheets(); render(); toast('اتلغى القفل');
-      };
-    });
   }
   function openAutoBackups() {
     const list = Store.autoBackups.list().slice().reverse();
@@ -831,7 +845,7 @@
 
   /* بداية التشغيل: استرجاع الجلسة */
   const ses = Store.session.get();
-  if (ses && ses.role === 'manager' && managerUnlocked) { role = 'manager'; Store.autoBackups.daily(); render(); }
+  if (ses && ses.role === 'manager' && String(ses.email || '').toLowerCase() === MANAGER_EMAIL) { managerEmail = MANAGER_EMAIL; role = 'manager'; Store.autoBackups.daily(); render(); }
   else if (ses && ses.role === 'worker' && ses.name && ses.code) {
     const local = Store.findByLogin(ses.name, ses.code);
     const cache = Store.workerCache.get();

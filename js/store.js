@@ -1,7 +1,7 @@
 /* حساب الشغل — البيانات والحفظ والترحيل */
 window.Store = (() => {
   const LS = 'shoghl_mgr_v1', SES = 'shoghl_mgr_session', VCACHE = 'shoghl_mgr_worker_view', LOOK = 'shoghl_mgr_look';
-  const PIN = 'shoghl_mgr_pin', REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read';
+  const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read';
   const num = v => Math.max(0, Number(v) || 0);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const normName = s => String(s || '').trim().replace(/\s+/g, ' ');
@@ -84,6 +84,7 @@ window.Store = (() => {
     return null;
   }
 
+  try { localStorage.removeItem('shoghl_mgr_pin'); } catch (e) {}
   let root = normRoot(null);
   try { const r = localStorage.getItem(LS); if (r) root = normRoot(JSON.parse(r)); } catch (e) {}
   let saveHook = null;
@@ -155,8 +156,6 @@ window.Store = (() => {
       get() { try { return JSON.parse(localStorage.getItem(LOOK) || '{}'); } catch (e) { return {}; } },
       set(v) { try { localStorage.setItem(LOOK, JSON.stringify(v)); } catch (e) {} }
     },
-    pin: { get: () => { try { return localStorage.getItem(PIN) || ''; } catch (e) { return ''; } },
-      set: v => { try { v ? localStorage.setItem(PIN, v) : localStorage.removeItem(PIN); } catch (e) {} } },
     requests: { get: () => readJSON(REQS, []), set: v => writeJSON(REQS, v) },
     autoBackups: {
       list: () => readJSON(AUTOBK, []),

@@ -2,7 +2,9 @@
 import { firebaseConfig as C } from '../firebase-config.js';
 const M = () => window.__mgr || {};
 const ui = s => M().ui && M().ui(s);
+const MANAGER_EMAIL = 'abdokhalifame@gmail.com';
 const isManager = () => !M().role || M().role() !== 'worker';
+const isManagerUser = u => !!u && String(u.email || '').toLowerCase() === MANAGER_EMAIL;
 const viewId = (name, code) => window.sha256hex(window.normName(name) + '|' + String(code).trim().toUpperCase());
 
 if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
@@ -10,10 +12,11 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
 } else try {
   const B = 'https://www.gstatic.com/firebasejs/10.14.1/';
   const [{ initializeApp },
-    { getAuth, onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut },
+    { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, signOut },
     { getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot, collection, addDoc, query, where, updateDoc }] =
     await Promise.all([import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')]);
   const app = initializeApp(C), auth = getAuth(app), fs = getFirestore(app);
+  try { await setPersistence(auth, browserLocalPersistence); } catch (e) {}
   let ref = null, unsub = null, t = null, pt = null, flow = false;
   const ok = (u, msg) => ui({ ok: true, user: u, msg });
 
@@ -27,7 +30,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
   };
   /* المدير ينشر نسخة كل عامل عند كل حفظ */
   window.cloudPublish = root => {
-    if (!auth.currentUser || !isManager()) return;
+    if (!isManagerUser(auth.currentUser) || !isManager()) return;
     clearTimeout(pt);
     pt = setTimeout(async () => {
       try {
@@ -60,7 +63,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
     try { await updateDoc(doc(fs, 'requests', id), { status, resolvedAt: Date.now() }); } catch (e) {}
   };
   window.cloudDeleteWorkerView = async (name, code) => {
-    if (!auth.currentUser) return;
+    if (!isManagerUser(auth.currentUser)) return;
     try { await deleteDoc(doc(fs, 'workerViews', await viewId(name, code))); } catch (e) {}
   };
 
@@ -78,56 +81,48 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
       }
     }, 1200);
   };
-  const fin = () => { if (!flow) return; flow = false; M().busy && M().busy('تم تسجيل الدخول ✓', true); };
-  const abort = () => { if (!flow) return; flow = false; M().busyOff && M().busyOff(); };
-
-  window.cloudSignIn = async () => {
-    const p = new GoogleAuthProvider();
-    flow = true; M().busy && M().busy('جاري تسجيل الدخول…'); setTimeout(abort, 20000);
-    try { await signInWithPopup(auth, p); }
-    catch (e) {
-      if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
-        signInWithRedirect(auth, p); return;
-      }
-      abort();
-      if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request')
-        ok(null, 'تسجيل الدخول ما تمش، جرب تاني.');
+  window.cloudManagerSignIn = async (email, password) => {
+    const cred = await signInWithEmailAndPassword(auth, String(email || '').trim().toLowerCase(), password);
+    if (!isManagerUser(cred.user)) {
+      try { await signOut(auth); } catch (e) {}
+      const err = new Error('not manager'); err.code = 'manager/not-allowed'; throw err;
     }
+    return cred.user;
   };
   window.cloudSignOut = async () => {
-    const on = navigator.onLine;
-    if (!on && !confirm('مفيش نت دلوقتي! التعديلات اللي ما اتزامنتش هتضيع. تسجل خروج وتصفّر التطبيق؟')) return;
-    M().busy && M().busy('جاري تسجيل الخروج…');
     clearTimeout(t); clearTimeout(pt);
-    if (ref && on) try {
+    if (ref && navigator.onLine && isManagerUser(auth.currentUser)) try {
       const d = M().getRoot(); d._t = d._t || Date.now();
       await Promise.race([save1(d), new Promise((_, j) => setTimeout(j, 4000))]);
     } catch (e) {}
     ref = null;
-    if (M().reset) M().reset();
     try { await signOut(auth); } catch (e) {}
-    M().busy && M().busy('تم تسجيل الخروج ✓', true);
-    setTimeout(() => location.reload(), 1200);
+    ok(null, 'مش مسجل دخول.');
   };
 
-  onAuthStateChanged(auth, u => {
+  onAuthStateChanged(auth, async u => {
     if (unsub) unsub(); unsub = null; ref = null;
     if (!u) { ok(null, 'مش مسجل دخول.'); return; }
+    if (!isManagerUser(u)) {
+      try { await signOut(auth); } catch (e) {}
+      ok(null, 'الحساب ده مش حساب المدير.');
+      return;
+    }
+    if (M().onManagerAuth) M().onManagerAuth(u);
     if (!isManager()) return;
     ref = doc(fs, 'users', u.uid);
     if (M().onCloudRequests) window.cloudWatchRequests(list => M().onCloudRequests(list));
     ok(u, 'مسجل بـ ' + u.email + '. بيتزامن…');
     unsub = onSnapshot(ref, s => {
       if (s.metadata.hasPendingWrites || !isManager()) return;
-      if (!s.exists()) { window.cloudPush(); fin(); return; }
+      if (!s.exists()) { window.cloudPush(); return; }
       const d = JSON.parse(s.data().json), r = d._t || 0, mine = M().getRoot()._t || 0;
       if (r > mine) {
         M().setRoot(d); window.cloudPublish(M().getRoot());
         ok(u, 'مسجل بـ ' + u.email + '. اتحدثت بيانات من السحابة ✓');
       } else if (r < mine) window.cloudPush();
       else { window.cloudPublish(M().getRoot()); ok(u, 'مسجل بـ ' + u.email + '. البيانات متزامنة ✓'); }
-      fin();
-    }, () => { abort(); ok(u, 'مشكلة في الاتصال بالسحابة. اتأكد من قواعد Firestore ومن النطاق المسموح.'); });
+    }, () => { ok(u, 'مشكلة في الاتصال بالسحابة. اتأكد من قواعد Firestore ومن النطاق المسموح.'); });
   });
 } catch (e) {
   ui({ ok: false, user: null, msg: 'السحابة مش متاحة دلوقتي. التطبيق شغال على الجهاز.' });
