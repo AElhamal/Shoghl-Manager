@@ -6,6 +6,7 @@
   const now = new Date();
   let role = null;               // 'manager' | 'worker'
   let tab = 'home';              // home | workers | settings
+  let workerTab = 'account';     // account | settings (العامل)
   let openWorkerId = null;       // حساب عامل مفتوح عند المدير
   let workerView = null;         // {name, data} للعامل
   let y = now.getFullYear(), m = now.getMonth();
@@ -16,8 +17,55 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.22'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.23'; // تتحدث مع كل إصدار
   let managerEmail = '';
+
+  /* المظهر: تلقائي / فاتح / غامق (بيتحفظ على الجهاز) */
+  const themePref = () => {
+    const t = (Store.look.get() || {}).theme;
+    return ['auto', 'light', 'dark'].includes(t) ? t : 'auto';
+  };
+  function applyTheme() {
+    const pref = themePref();
+    const dark = pref === 'dark' ||
+      (pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = dark ? '#171310' : '#1b1713';
+  }
+  applyTheme();
+  try {
+    matchMedia('(prefers-color-scheme: dark)')
+      .addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
+  } catch (e) {}
+  function setTheme(pref) {
+    Store.look.set({ ...(Store.look.get() || {}), theme: pref });
+    applyTheme();
+  }
+  /* صف التحقق من التحديث (مشترك مدير/عامل) */
+  const updateRowHTML = () =>
+    `<button class="menu-row" id="sUpdate"><span class="oi">${icon('undo')}</span>التحقق من التحديث<span class="hint" id="appVer" style="margin-inline-start:auto"></span></button>`;
+  function bindUpdateRow() {
+    const verEl = $('#appVer');
+    if (verEl) {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.getAppVersion)
+          verEl.textContent = 'نسخة ' + window.AndroidBridge.getAppVersion();
+      } catch (e) {}
+      if (!verEl.textContent) verEl.textContent = 'نسخة ' + APP_VERSION;
+    }
+    const b = $('#sUpdate');
+    if (b) b.onclick = () => {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.checkUpdate) {
+          toast('بيدوّر على تحديث…');
+          window.AndroidBridge.checkUpdate();
+          return;
+        }
+      } catch (e) {}
+      toast('التحديث من التطبيق نفسه');
+    };
+  }
 
   /* إشعار للعامل عند أي تغيير في حسابه (بيتدمج لنفس اليوم/النوع) */
   function notifyWorker(w, text, nkey) {
@@ -437,7 +485,7 @@
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
       ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
-      <button class="menu-row" id="sUpdate"><span class="oi">${icon('undo')}</span>التحقق من التحديث<span class="hint" id="appVer" style="margin-inline-start:auto"></span></button>
+      ${updateRowHTML()}
     </div>`;
   }
 
@@ -494,24 +542,7 @@
     bind('#sAutoBk', openAutoBackups);
     bind('#sReqNotif', enableReqNotifications);
     bind('#sUndo', doUndo);
-    const verEl = $('#appVer');
-    if (verEl) {
-      try {
-        if (window.AndroidBridge && window.AndroidBridge.getAppVersion)
-          verEl.textContent = 'نسخة ' + window.AndroidBridge.getAppVersion();
-      } catch (e) {}
-      if (!verEl.textContent) verEl.textContent = 'نسخة ' + APP_VERSION;
-    }
-    bind('#sUpdate', () => {
-      try {
-        if (window.AndroidBridge && window.AndroidBridge.checkUpdate) {
-          toast('بيدوّر على تحديث…');
-          window.AndroidBridge.checkUpdate();
-          return;
-        }
-      } catch (e) {}
-      toast('التحديث من التطبيق نفسه');
-    });
+    bindUpdateRow();
     bind('#reqStrip', openRequests);
   }
   function bindAttendance() {
@@ -1023,9 +1054,56 @@
       };
     });
   }
+  function workerLogout() {
+    androidNotify({ mode: '' });
+    Store.session.set(null);
+    workerTab = 'account';
+    renderLogin();
+  }
+  function workerBottomNav() {
+    const tabs = [['account', 'حسابي', 'home'], ['settings', 'الإعدادات', 'gear']];
+    return `<nav class="bottom-nav"><div class="inner two">${tabs.map(([id, label, ic]) =>
+      `<button data-wtab="${id}" aria-label="${label}" class="${workerTab === id ? 'on' : ''}">${icon(ic)}</button>`).join('')}</div></nav>`;
+  }
+  function bindWorkerNav() {
+    $$('.bottom-nav [data-wtab]').forEach(b => b.onclick = () => {
+      workerTab = b.dataset.wtab; render();
+      window.scrollTo({ top: 0 });
+    });
+  }
+  function workerSettingsHTML() {
+    const pref = themePref();
+    const opt = (v, label, ic) =>
+      `<button data-theme-opt="${v}" class="${pref === v ? 'on' : ''}">${icon(ic)}${label}</button>`;
+    return `<div class="view">
+      <div class="topbar"><div class="logo"><img src="logo.png" alt="بداية"></div><div class="brand">بداية</div></div>
+      <div class="sec-head" style="margin-top:4px"><h2>الإعدادات</h2></div>
+      <div class="menu-list">
+        <div class="look-row">
+          <div class="look-head"><span class="oi">${icon('moon')}</span>المظهر</div>
+          <div class="seg tri" id="themeSeg">${opt('auto', 'تلقائي', 'half')}${opt('light', 'فاتح', 'sun')}${opt('dark', 'غامق', 'moon')}</div>
+        </div>
+        ${updateRowHTML()}
+        <button class="menu-row danger" id="wOut"><span class="oi">${icon('out')}</span>تسجيل الخروج</button>
+      </div>
+    </div>`;
+  }
   function renderWorker() {
-    app.className = 'no-nav';
-    app.innerHTML = '<div id="acctRoot"></div>';
+    app.className = '';
+    if (workerTab === 'settings') {
+      app.innerHTML = workerSettingsHTML() + workerBottomNav();
+      bindWorkerNav();
+      bindUpdateRow();
+      $$('#themeSeg [data-theme-opt]').forEach(b => b.onclick = () => {
+        setTheme(b.dataset.themeOpt);
+        $$('#themeSeg [data-theme-opt]').forEach(x =>
+          x.classList.toggle('on', x.dataset.themeOpt === themePref()));
+      });
+      $('#wOut').onclick = workerLogout;
+      return;
+    }
+    app.innerHTML = '<div id="acctRoot"></div>' + workerBottomNav();
+    bindWorkerNav();
     const creds = workerCreds();
     Account.render($('#acctRoot'), {
       name: workerView.name, data: workerView.data, readonly: true, y, m,
@@ -1044,7 +1122,7 @@
       unread: unreadCount(),
       onBell: openNotifications,
       onRequest: openWorkerRequest,
-      onLogout: () => { androidNotify({ mode: '' }); Store.session.set(null); renderLogin(); }
+      onLogout: workerLogout
     });
   }
 

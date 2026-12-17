@@ -290,3 +290,26 @@ textarea{background:var(--cell);border-radius:12px}
 .added{border-color:var(--accent)}
 .attrow .st.done{color:var(--ink);font-weight:700}
 
+
+/* تنقل العامل: حسابي / الإعدادات */
+.bottom-nav .inner.two{grid-template-columns:repeat(2,1fr);max-width:360px}
+/* صف المظهر في إعدادات العامل */
+.look-row{padding:14px 2px;border-bottom:1px solid var(--line)}
+.look-head{display:flex;align-items:center;gap:12px;font-weight:600;font-size:14px;margin-bottom:10px}
+.look-head .oi{display:grid;place-items:center;font-size:20px;color:var(--ink)}
+.look-row .seg{margin-bottom:2px}
+.menu-row.danger{color:var(--abs)}
+.menu-row.danger .oi{color:var(--abs)}
+
+/* المظهر الغامق: نفس روح البيج والأسود مقلوبة */
+:root[data-theme="dark"]{
+  --paper:#171310; --surface:#221c16; --surface2:#2e261e; --cell:#2e261e;
+  --ink:#f0e6d2; --ink2:#d8c9ae; --muted:#a08e72; --line:#3d3327;
+  --accent:#efe3cb; --accent-ink:#1b1713; --accent-text:#efe3cb; --accent-dark:#efe3cb;
+  --hero:#0f0c09; --hero-ink:#efe3cb; --hero-mut:#b3a587;
+  --ok:#efe3cb; --ok-bg:#efe3cb; --ok-tx:#1b1713;
+  --half:#d9b26a; --half-bg:#3a2f1c; --stand:#9db1c4; --stand-bg:#26313c;
+  --abs:#e08a76; --abs-bg:#3d2620; --danger:#e08a76; --leave:#bfa8cc; --leave-bg:#322a3a;
+  --sh:0 6px 18px rgba(0,0,0,.35);
+  color-scheme:dark;
+}
