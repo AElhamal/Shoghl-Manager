@@ -1,4 +1,4 @@
-/* حساب الشغل — شاشة حساب العامل (تعديل للمدير / قراءة للعامل) */
+/* بداية — شاشة حساب العامل (تعديل للمدير / قراءة للعامل) */
 window.Account = (() => {
   const { icon, esc, $, $$, toast, sheet, closeSheets, shareText } = UI;
   const STATUS = [

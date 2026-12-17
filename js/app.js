@@ -1,4 +1,4 @@
-/* حساب الشغل — المدير والعمال | التطبيق الرئيسي */
+/* بداية | التطبيق الرئيسي */
 (() => {
   const { icon, esc, $, $$, toast, sheet, closeSheets, confirmBox, shareText, copyText } = UI;
   const app = $('#app');
@@ -179,8 +179,8 @@
     role = null; openWorkerId = null; workerView = null;
     app.className = 'no-nav';
     app.innerHTML = `<div class="view login" id="entry">
-      <div class="logo" id="eLogo">${icon('factory')}</div>
-      <h1 id="eTitle">حساب الشغل</h1>
+      <div class="logo" id="eLogo"><img src="logo.png" alt="بداية"></div>
+      <h1 id="eTitle">بداية</h1>
       <div class="field"><label>الاسم</label><div class="input"><input id="eName" type="text" autocomplete="username" placeholder="اسم العامل"></div></div>
       <div class="field"><label>الكود</label><div class="input"><input id="eCode" type="text" autocomplete="current-password" placeholder="الكود" style="direction:ltr;text-align:end"></div></div>
       <div class="err" id="eErr"></div>
@@ -315,7 +315,7 @@
       : tab === 'workers' ? workersHTML()
       : settingsHTML();
     app.innerHTML = `<div class="view">
-      <div class="topbar"><div class="logo">${icon('factory')}</div><div class="brand">حساب الشغل</div>
+      <div class="topbar"><div class="logo"><img src="logo.png" alt="بداية"></div><div class="brand">بداية</div>
       <div class="sp"></div>
       ${Store.canUndo() ? `<button class="text-btn" id="mgrUndo">${icon('undo')} تراجع</button>` : ''}
       <button class="text-btn" id="mgrOut">خروج</button></div>
@@ -466,7 +466,7 @@
           <button class="chip-btn" id="qaShare">مشاركة</button>
           <button class="chip-btn dark" id="qaOpen">فتح الحساب</button></div>`;
         $('#qaCopy').onclick = () => copyText(w.code);
-        $('#qaShare').onclick = e => shareText(`حساب الشغل\nالاسم: ${w.name}\nالكود: ${w.code}`, e.currentTarget);
+        $('#qaShare').onclick = e => shareText(`بداية\nالاسم: ${w.name}\nالكود: ${w.code}`, e.currentTarget);
         $('#qaOpen').onclick = () => { openWorkerId = w.id; render(); };
         res.scrollIntoView({ block: 'center' });
       }
@@ -759,7 +759,7 @@
       const p = await Notification.requestPermission();
       render();
       toast(p === 'granted' ? 'اتفعّلت إشعارات الطلبات ✓' : 'ما اتفعّلتش الإشعارات');
-      if (p === 'granted') browserNotify('حساب الشغل', 'هيوصلك إشعار أول ما عامل يبعت طلب', 'req-enabled');
+      if (p === 'granted') browserNotify('بداية', 'هيوصلك إشعار أول ما عامل يبعت طلب', 'req-enabled');
     } catch (e) { toast('ما قدرناش نفعّل الإشعارات'); }
   }
   function openLook() {
@@ -780,7 +780,7 @@
     const k = monthKey();
     const monthLabel = Calc.MONTHS[m] + ' ' + y;
     const now = new Date();
-    const genLabel = 'حساب الشغل — المدير والعمال · اتعمل يوم ' +
+    const genLabel = 'بداية · اتعمل يوم ' +
       now.getDate() + ' ' + Calc.MONTHS[now.getMonth()] + ' ' + now.getFullYear();
     const workers = Store.workers();
     const calcs = workers.map(w => Calc.month(w.data, k));

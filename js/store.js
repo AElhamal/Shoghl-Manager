@@ -1,4 +1,4 @@
-/* حساب الشغل — البيانات والحفظ والترحيل */
+/* بداية — البيانات والحفظ والترحيل */
 window.Store = (() => {
   const LS = 'shoghl_mgr_v1', SES = 'shoghl_mgr_session', VCACHE = 'shoghl_mgr_worker_view', LOOK = 'shoghl_mgr_look';
   const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read', PHOTOS = 'shoghl_mgr_photos', REQSEEN = 'shoghl_mgr_req_seen';

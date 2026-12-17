@@ -1,4 +1,4 @@
-/* حساب الشغل — المزامنة ونشر نسخ العمال */
+/* بداية — المزامنة ونشر نسخ العمال */
 import { firebaseConfig as C } from '../firebase-config.js';
 const M = () => window.__mgr || {};
 const ui = s => M().ui && M().ui(s);

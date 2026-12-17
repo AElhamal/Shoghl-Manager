@@ -1,4 +1,4 @@
-/* حساب الشغل — كاتب ملفات Excel (.xlsx) منظم، من غير مكتبات خارجية.
+/* بداية — كاتب ملفات Excel (.xlsx) منظم، من غير مكتبات خارجية.
    بيبني ملف XLSX حقيقي (ZIP + XML) بتنسيقات: عناوين، ألوان، حدود،
    تجميد صفوف، فلاتر، وإعداد طباعة. بيفتح في Excel وGoogle Sheets. */
 window.Xlsx = (() => {
@@ -200,11 +200,11 @@ window.Xlsx = (() => {
       '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
       'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" ' +
       'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-      `<dc:title>${esc(title || 'كشف مرتبات')}</dc:title><dc:creator>حساب الشغل</dc:creator>` +
+      `<dc:title>${esc(title || 'كشف مرتبات')}</dc:title><dc:creator>بداية</dc:creator>` +
       `<dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created></cp:coreProperties>`;
     const app = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">' +
-      '<Application>حساب الشغل</Application></Properties>';
+      '<Application>بداية</Application></Properties>';
     return zip([
       { name: '[Content_Types].xml', data: contentTypes },
       { name: '_rels/.rels', data: rels },

@@ -1,4 +1,4 @@
-/* حساب الشغل — المدير والعمال | Design system */
+/* بداية | Design system */
 :root{
   --paper:#f2ecdf; --surface:#fbf7ec; --surface2:#eae0cb; --ink:#1a1611; --ink2:#2a231a;
   --muted:#7c6f5a; --line:#ddd0b6; --accent:#e4571d; --accent-ink:#fff7ee;
@@ -45,8 +45,9 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-l
 
 /* Top bar */
 .topbar{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.logo{width:40px;height:40px;border-radius:12px;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:22px}
-:root[data-theme="dark"] .logo{background:var(--accent);color:var(--accent-ink)}
+.logo{width:40px;height:40px;border-radius:12px;background:#fff;display:grid;place-items:center;overflow:hidden;flex:none}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+
 .brand{font-weight:800;font-size:19px;letter-spacing:-.2px}
 .topbar .sp{flex:1}
 .icon-btn{width:40px;height:40px;border-radius:12px;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;font-size:19px}
