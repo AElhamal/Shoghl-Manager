@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // بيانات المدير الكاملة (كل العمال): صاحبها بس يقرأ ويكتب
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // نسخة العامل للقراءة بس. اسم المستند بصمة SHA-256 من
+    // (كود المصنع + اسم العامل + كود العامل) فمحدش يقدر يخمّنه،
+    // والكتابة والحذف للمدير صاحب النسخة بس.
+    match /workerViews/{id} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.resource.data.owner == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.owner == request.auth.uid;
+    }
+  }
+}
