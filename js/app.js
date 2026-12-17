@@ -16,6 +16,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
+  const APP_VERSION = '1.22'; // تتحدث مع كل إصدار
   let managerEmail = '';
 
   /* إشعار للعامل عند أي تغيير في حسابه (بيتدمج لنفس اليوم/النوع) */
@@ -436,6 +437,7 @@
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
       ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
+      <button class="menu-row" id="sUpdate"><span class="oi">${icon('undo')}</span>التحقق من التحديث<span class="hint" id="appVer" style="margin-inline-start:auto"></span></button>
     </div>`;
   }
 
@@ -492,6 +494,24 @@
     bind('#sAutoBk', openAutoBackups);
     bind('#sReqNotif', enableReqNotifications);
     bind('#sUndo', doUndo);
+    const verEl = $('#appVer');
+    if (verEl) {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.getAppVersion)
+          verEl.textContent = 'نسخة ' + window.AndroidBridge.getAppVersion();
+      } catch (e) {}
+      if (!verEl.textContent) verEl.textContent = 'نسخة ' + APP_VERSION;
+    }
+    bind('#sUpdate', () => {
+      try {
+        if (window.AndroidBridge && window.AndroidBridge.checkUpdate) {
+          toast('بيدوّر على تحديث…');
+          window.AndroidBridge.checkUpdate();
+          return;
+        }
+      } catch (e) {}
+      toast('التحديث من التطبيق نفسه');
+    });
     bind('#reqStrip', openRequests);
   }
   function bindAttendance() {
