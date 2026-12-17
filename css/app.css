@@ -137,7 +137,7 @@ svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-l
 
 /* Bottom nav */
 .bottom-nav{position:fixed;bottom:0;left:0;right:0;width:100%;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
-.bottom-nav .inner{max-width:560px;margin-inline:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.bottom-nav .inner{max-width:560px;margin-inline:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .bottom-nav button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;border-radius:var(--r-sm);font-size:11.5px;font-weight:800;color:var(--muted)}
 .bottom-nav svg{font-size:21px}
 .bottom-nav button.on{color:var(--accent)}

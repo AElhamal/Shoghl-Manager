@@ -1,4 +1,4 @@
-const V = 'shoghl-manager-v3';
+const V = 'shoghl-manager-v4';
 const SHELL = ['./', './index.html', './manifest.json', './css/app.css',
   './js/calc.js', './js/store.js', './js/ui.js', './js/account.js', './js/app.js', './js/cloud.js',
   './firebase-config.js', './icon-192.png', './icon-512.png', './maskable-512.png',

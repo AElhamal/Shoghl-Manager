@@ -5,11 +5,10 @@
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   const now = new Date();
   let role = null;               // 'manager' | 'worker'
-  let tab = 'home';              // home | workers | attendance | settings
+  let tab = 'home';              // home | workers | settings
   let openWorkerId = null;       // حساب عامل مفتوح عند المدير
   let workerView = null;         // {name, data} للعامل
   let y = now.getFullYear(), m = now.getMonth();
-  let searchQ = '';
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
 
   /* المظهر */
@@ -107,7 +106,7 @@
   /* ---------- هيكل المدير ---------- */
   const TABS = [
     ['home', 'الرئيسية', 'home'], ['workers', 'العمال', 'users'],
-    ['attendance', 'حضور اليوم', 'check'], ['settings', 'الإعدادات', 'gear']
+    ['settings', 'الإعدادات', 'gear']
   ];
   function renderManager() {
     app.className = '';
@@ -124,7 +123,6 @@
     }
     const body = tab === 'home' ? homeHTML()
       : tab === 'workers' ? workersHTML()
-      : tab === 'attendance' ? attendanceHTML()
       : settingsHTML();
     app.innerHTML = `<div class="view">
       <div class="topbar"><div class="logo">${icon('factory')}</div><div class="brand">حساب الشغل</div>
@@ -203,25 +201,15 @@
     }).join('');
   }
   function homeHTML() {
-    return `${heroHTML()}${quickAddHTML()}
-      <div class="sec-head"><h2>حضور النهاردة</h2><span class="hint">${Calc.fmt(now.getDate())} ${Calc.MONTHS[now.getMonth()]}</span></div>
-      <div id="homeAttList">${attendanceRowsHTML()}</div>
-      <div class="sec-head"><h2>العمال</h2><button class="chip-btn" id="goWorkers">الكل</button></div>
-      <div id="homeWList">${workerRowsHTML(Store.workers())}</div>`;
-  }
-  function workersHTML() {
-    const list = Store.workers().filter(w => !searchQ || w.name.includes(searchQ));
     return `${heroHTML()}
-      <div class="input search">${icon('search')}<input id="wSearch" type="text" placeholder="ابحث عن عامل" value="${esc(searchQ)}"></div>
-      ${quickAddHTML()}
-      <div class="sec-head"><h2>العمال</h2><span class="hint">${Calc.fmt(list.length)} عامل</span></div>
-      <div id="homeWList">${workerRowsHTML(list)}</div>`;
-  }
-  function attendanceHTML() {
-    return `<div class="sec-head" style="margin-top:4px"><h2>حضور النهاردة</h2>
-      <span class="hint">${Calc.fmt(now.getDate())} ${Calc.MONTHS[now.getMonth()]}</span></div>
+      <div class="sec-head"><h2>حضور النهاردة</h2><span class="hint">${Calc.fmt(now.getDate())} ${Calc.MONTHS[now.getMonth()]}</span></div>
       <button class="btn accent" id="markAll" style="margin-bottom:14px">${icon('check')} الكل حضر</button>
       <div id="homeAttList">${attendanceRowsHTML()}</div>`;
+  }
+  function workersHTML() {
+    return `${quickAddHTML()}
+      <div class="sec-head"><h2>العمال</h2><span class="hint">${Calc.fmt(Store.workers().length)} عامل</span></div>
+      <div id="homeWList">${workerRowsHTML(Store.workers())}</div>`;
   }
   function settingsHTML() {
     return `<div class="sec-head" style="margin-top:4px"><h2>الإعدادات</h2></div>
@@ -261,15 +249,6 @@
       }
       toast('اتضاف ' + w.name + ' ✓');
     };
-    const search = $('#wSearch');
-    if (search) search.oninput = () => {
-      searchQ = search.value.trim();
-      const list = Store.workers().filter(w => !searchQ || w.name.includes(searchQ));
-      $('#homeWList').innerHTML = workerRowsHTML(list);
-      bindWorkerRows();
-    };
-    const goW = $('#goWorkers');
-    if (goW) goW.onclick = () => { tab = 'workers'; render(); };
     const markAll = $('#markAll');
     if (markAll) markAll.onclick = () => {
       const tk = Calc.todayKey();
