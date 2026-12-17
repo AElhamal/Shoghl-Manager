@@ -30,6 +30,13 @@
     w.data.notifications.push({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, t: Date.now(), key: nkey || '' });
     w.data.notifications = w.data.notifications.slice(-60);
   }
+
+  /* جسر إشعارات الأندرويد الخلفية (بيشتغل جوه الـAPK بس) */
+  const androidNotify = state => {
+    try {
+      if (window.AndroidBridge) window.AndroidBridge.setNotifyState(JSON.stringify(state));
+    } catch (e) {}
+  };
   const lockedMonth = (w, k) => Calc.isPaid(w.data, k || monthKey());
   function toastUndo(msg) {
     toast(msg, Store.canUndo() ? { label: 'تراجع', fn: doUndo } : null);
@@ -153,6 +160,7 @@
     if (!fresh.length) { if (renderIfNone && !openWorkerId) render(); return; }
     fresh.forEach(r => { seen.add(reqKey(r)); newReqKeys.add(reqKey(r)); });
     Store.reqSeen.set([...seen]);
+    androidNotify({ mode: 'manager', lastReqT: Math.max(0, ...pendingRequests().map(r => Number(r.t) || 0)) });
     if (!openWorkerId) render();
     const msg = fresh.length === 1 ? '🔔 طلب جديد: ' + reqText(fresh[0])
       : '🔔 ' + Calc.fmt(fresh.length) + ' طلبات جديدة من العمال';
@@ -247,6 +255,7 @@
     });
   }
   async function managerLogout() {
+    androidNotify({ mode: '' });
     stopReqWatch();
     newReqKeys.clear();
     Store.session.set(null);
@@ -289,6 +298,10 @@
     workerView = { name: view.name, data: Store.normData(view.data) };
     Store.workerCache.set({ name: view.name, code, data: workerView.data });
     Store.session.set({ role: 'worker', name, code });
+    sha256hex(Store.normName(name) + '|' + String(code).trim().toUpperCase()).then(hash => {
+      androidNotify({ mode: 'worker', hash, projectId: window.cloudProjectId || 'shoghl-a',
+        lastNotifT: Math.max(0, ...(workerView.data.notifications || []).map(n => Number(n.t) || 0)) });
+    }).catch(() => {});
     render();
   }
 
@@ -990,6 +1003,7 @@
         <div>${esc(n.text)}<small>${n.t ? new Date(n.t).toLocaleString('ar-EG') : ''}</small></div></div>`).join('')
         : '<div class="empty">مفيش إشعارات</div>'}`);
     Store.notifRead.set([...read, ...list.map(n => n.id)]);
+    androidNotify({ mode: 'worker', lastNotifT: Math.max(0, ...list.map(n => Number(n.t) || 0)) });
     setTimeout(render, 350);
   }
   function openWorkerRequest(kind) {
@@ -1042,7 +1056,7 @@
       unread: unreadCount(),
       onBell: openNotifications,
       onRequest: openWorkerRequest,
-      onLogout: () => { Store.session.set(null); renderLogin(); }
+      onLogout: () => { androidNotify({ mode: '' }); Store.session.set(null); renderLogin(); }
     });
   }
 

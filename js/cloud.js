@@ -19,7 +19,21 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
   try { await setPersistence(auth, browserLocalPersistence); } catch (e) {}
   let ref = null, unsub = null, t = null, pt = null, flow = false;
   const ok = (u, msg) => ui({ ok: true, user: u, msg });
+  /* إشعارات الخلفية في تطبيق الأندرويد: نبلّغ الجسر بحالة دخول المدير */
+  const bridgeManager = u => {
+    try {
+      if (window.AndroidBridge && u) window.AndroidBridge.setNotifyState(JSON.stringify({
+        mode: 'manager', refreshToken: u.refreshToken || '',
+        apiKey: C.apiKey, projectId: C.projectId
+      }));
+    } catch (e) {}
+  };
+  const bridgeClear = () => {
+    try { if (window.AndroidBridge) window.AndroidBridge.setNotifyState('{"mode":""}'); } catch (e) {}
+  };
 
+
+  window.cloudProjectId = C.projectId;
   /* العامل يجيب نسخته المنشورة بالاسم والكود بس */
   window.cloudFetchWorker = async (name, code) => {
     const id = await viewId(name, code);
@@ -108,6 +122,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
       await Promise.race([save1(d), new Promise((_, j) => setTimeout(j, 4000))]);
     } catch (e) {}
     ref = null;
+    bridgeClear();
     try { await signOut(auth); } catch (e) {}
     ok(null, 'مش مسجل دخول.');
   };
@@ -120,6 +135,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
       ok(null, 'الحساب ده مش حساب المدير.');
       return;
     }
+    bridgeManager(u);
     if (M().onManagerAuth) M().onManagerAuth(u);
     if (!isManager()) return;
     /* مستند ثابت: تغيير كلمة السر (حذف المستخدم وإعادة إضافته) ما يضيّعش البيانات */
