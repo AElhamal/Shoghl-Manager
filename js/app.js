@@ -45,14 +45,6 @@
     if (Store.undo()) { render(); toast('اترجع ✓'); }
   }
 
-  /* المظهر */
-  const look = Object.assign({ t: 'auto' }, Store.look.get());
-  function applyLook() {
-    if (look.t === 'auto') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = look.t;
-    Store.look.set(look);
-  }
-  applyLook();
 
   /* جسر السحابة */
   window.__mgr = {
@@ -340,7 +332,7 @@
   }
   function bottomNav() {
     return `<nav class="bottom-nav"><div class="inner">${TABS.map(([id, label, ic]) =>
-      `<button data-tab="${id}" class="${tab === id && !openWorkerId ? 'on' : ''}">${icon(ic)}${label}</button>`).join('')}</div></nav>`;
+      `<button data-tab="${id}" aria-label="${label}" class="${tab === id && !openWorkerId ? 'on' : ''}">${icon(ic)}</button>`).join('')}</div></nav>`;
   }
   function bindNav() {
     $$('.bottom-nav [data-tab]').forEach(b => b.onclick = () => {
@@ -354,20 +346,11 @@
       <b>${Calc.MONTHS[m]} ${y}</b>
       <button data-mnav="-1" aria-label="الشهر اللي قبله">${icon('left')}</button></div>`;
   }
-  function heroHTML() {
-    const pp = payrollParts();
-    return `<section class="hero rise">
-      <div class="hero-row"><div>
-        <div class="lbl">إجمالي مرتبات ${Calc.MONTHS[m]}</div>
-        <div class="big"><span id="dashTotal">٠</span> <small>جنيه</small></div>
-        <div class="sub" id="dashMeta">${Calc.fmt(Store.workers().length)} عامل · اتقبض ${Calc.fmt(pp.paid)} · باقي ${Calc.fmt(pp.remaining)}</div>
-        <div class="hero-split">
-          <span>أساسي ${Calc.fmt(pp.base)}</span><span>إضافي ${Calc.fmt(pp.otp)}</span>
-          ${pp.bonus ? `<span>مكافآت ${Calc.fmt(pp.bonus)}</span>` : ''}
-          ${pp.deduct ? `<span>خصومات ${Calc.fmt(pp.deduct)}</span>` : ''}
-          <span>سلف ${Calc.fmt(pp.adv)}</span>
-        </div>
-      </div>${monthNavHTML()}</div></section>`;
+  function moneyHTML() {
+    return `<section class="money rise d2">
+      <div class="money-head"><div class="lbl">إجمالي مرتبات ${Calc.MONTHS[m]}</div>${monthNavHTML()}</div>
+      <div class="big"><span id="dashTotal">٠</span> <small>جنيه</small></div>
+    </section>`;
   }
   function quickAddHTML() {
     return `<div class="sec-head"><h2>عامل جديد</h2></div>
@@ -402,7 +385,7 @@
     return list.map((w, i) => {
       const c = Calc.month(w.data, k);
       return `<div class="wrow ${w.id === Store.root.activeId ? 'active' : ''}" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
-        <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name, '', photoFor(w))}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض 🔒</span>' : ''}</span>
+        <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name, '', photoFor(w))}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض</span>' : ''}</span>
         <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span></div>
         <div class="meta"><span>الكود</span><span class="code">${esc(w.code)}</span>
           <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
@@ -422,26 +405,29 @@
   function homeHTML() {
     const title = isAttToday() ? 'حضور النهاردة'
       : 'حضور ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
-    const unreg = Store.workers().filter(w => !w.data.days[attKey()]).length;
     const reqList = pendingRequests();
     const reqs = reqList.length;
     const newReqs = reqList.filter(r => newReqKeys.has(reqKey(r))).length;
-    return `${heroHTML()}
-      ${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني${newReqs ? `<span class="req-new">${Calc.fmt(newReqs)} جديد</span>` : ''}</button>` : ''}
-      ${unreg ? `<div class="banner" id="unregBanner">⚠️ لسه ${Calc.fmt(unreg)} ما اتسجلوش ${isAttToday() ? 'النهاردة' : 'في اليوم ده'}</div>` : ''}
-      <div class="sec-head"><h2 id="attTitle">${title}</h2>
-        <div class="day-nav">
-          <button id="dayNext" aria-label="اليوم اللي بعده" ${isAttToday() ? 'disabled' : ''}>${icon('right')}</button>
-          <span class="hint">${Calc.fmt(attDate.getDate())} ${Calc.MONTHS[attDate.getMonth()]}</span>
-          <button id="dayPrev" aria-label="اليوم اللي قبله">${icon('left')}</button>
-        </div></div>
-      <button class="btn accent" id="markAll" style="margin-bottom:14px">${icon('check')} الكل حضر</button>
-      <div id="homeAttList">${attendanceRowsHTML()}</div>`;
+    return `${moneyHTML()}${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني${newReqs ? `<span class="req-new">${Calc.fmt(newReqs)} جديد</span>` : ''}</button>` : ''}
+      <section class="today-head rise">
+        <div class="today-top">
+          <h2 id="attTitle">${title}</h2>
+          <div class="day-nav">
+            <button id="dayNext" aria-label="اليوم اللي بعده" ${isAttToday() ? 'disabled' : ''}>${icon('right')}</button>
+            <button id="dayPrev" aria-label="اليوم اللي قبله">${icon('left')}</button>
+          </div>
+        </div>
+        <button class="btn mark-all" id="markAll">${icon('check')} الكل حضر</button>
+      </section>
+      <div id="homeAttList" class="att-sheet rise d1">${attendanceRowsHTML() || '<div class="empty">مفيش عمال</div>'}</div>`;
   }
   function workersHTML() {
-    return `${quickAddHTML()}
-      <div class="sec-head"><h2>العمال</h2><span class="hint">${Calc.fmt(Store.workers().length)} عامل</span></div>
-      <div id="homeWList">${workerRowsHTML(Store.workers())}</div>`;
+    const k = monthKey();
+    const paidN = Store.workers().filter(w => Calc.isPaid(w.data, k)).length;
+    return `<div class="workers-head rise"><h2>العمال</h2>
+      <span class="hint">${Calc.fmt(Store.workers().length)} عامل${paidN ? ' · ' + Calc.fmt(paidN) + ' اتقبضوا' : ''}</span></div>
+      ${quickAddHTML()}
+      <div id="homeWList" class="wlist rise d1">${workerRowsHTML(Store.workers())}</div>`;
   }
   function settingsHTML() {
     return `<div class="sec-head" style="margin-top:4px"><h2>الإعدادات</h2></div>
@@ -449,7 +435,6 @@
       <button class="menu-row" id="sSummary"><span class="oi">${icon('doc')}</span>ملخص كل العمال<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sBackup"><span class="oi">${icon('save')}</span>نسخة احتياطية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
-      <button class="menu-row" id="sLook"><span class="oi">${icon('sun')}</span>المظهر<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sXlsx"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
@@ -506,7 +491,6 @@
     bind('#sSummary', openAllSummary);
     bind('#sBackup', openBackup);
     bind('#sCloud', openCloud);
-    bind('#sLook', openLook);
     bind('#sXlsx', exportXlsx);
     bind('#sAutoBk', openAutoBackups);
     bind('#sReqNotif', enableReqNotifications);
@@ -774,19 +758,6 @@
       toast(p === 'granted' ? 'اتفعّلت إشعارات الطلبات ✓' : 'ما اتفعّلتش الإشعارات');
       if (p === 'granted') browserNotify('بداية', 'هيوصلك إشعار أول ما عامل يبعت طلب', 'req-enabled');
     } catch (e) { toast('ما قدرناش نفعّل الإشعارات'); }
-  }
-  function openLook() {
-    sheet(`<h2>المظهر</h2>
-      <div class="seg tri" id="thSeg">
-        <button data-t="auto" class="${look.t === 'auto' ? 'on' : ''}">تلقائي</button>
-        <button data-t="light" class="${look.t === 'light' ? 'on' : ''}">${icon('sun')} نهاري</button>
-        <button data-t="dark" class="${look.t === 'dark' ? 'on' : ''}">${icon('moon')} ليلي</button>
-      </div>`, el => {
-      $$('#thSeg button', el).forEach(b => b.onclick = () => {
-        look.t = b.dataset.t; applyLook();
-        $$('#thSeg button', el).forEach(x => x.classList.toggle('on', x === b));
-      });
-    });
   }
 
   function exportXlsx() {

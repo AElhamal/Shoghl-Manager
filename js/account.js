@@ -45,25 +45,31 @@ window.Account = (() => {
           ${ro ? `<button class="icon-btn bell-btn" id="bellBtn" aria-label="الإشعارات">${icon('bell')}${ctx.unread ? `<em class="badge">${Calc.fmt(ctx.unread)}</em>` : ''}</button>` : ''}
           ${ctx.onLogout ? `<button class="text-btn" id="acctOut">خروج</button>` : ''}
         </div>
-        <section class="hero" id="heroCard">
-          <div class="hero-row">
-            <div>
-              <div class="lbl">${c.s.mode === 'monthly' ? 'نظام شهري' : 'نظام يومي'} · سعر اليوم ${Calc.fmt(c.s.rate)}</div>
-              <div class="big"><span id="total">٠</span> <small>جنيه صافي</small></div>
-              <div class="sub">${c.adv ? `الإجمالي ${Calc.fmt(c.gross)} − سلف ${Calc.fmt(c.adv)}` : ''}${c.paid ? ' · اتقبض 🔒' : ''}</div>
-            </div>
+        <section class="acct-sum rise" id="heroCard">
+          <div class="acct-top">
+            <div class="lbl">صافي ${Calc.MONTHS[m]} · ${c.s.mode === 'monthly' ? 'شهري' : 'يومي'} · سعر اليوم ${Calc.fmt(c.s.rate)}</div>
             <div class="month-nav">
               <button id="mNext" aria-label="الشهر اللي بعده">${icon('right')}</button>
               <b>${Calc.MONTHS[m]} ${y}</b>
               <button id="mPrev" aria-label="الشهر اللي قبله">${icon('left')}</button>
             </div>
           </div>
+          <div class="big"><span id="total">٠</span> <small>جنيه</small></div>
+          ${c.paid ? '<div class="paid-line">اتقبض 🔒</div>' : ''}
+          <div class="ledger">
+            <div class="ledger-row"><span>أساسي</span><b>${Calc.fmt(c.base)}</b></div>
+            <div class="ledger-row"><span>إضافي${c.oh ? ' · ' + Calc.fmt(c.oh) + ' ساعة' : ''}</span><b>${Calc.fmt(c.otp)}</b></div>
+            ${c.bonus ? `<div class="ledger-row"><span>مكافآت</span><b>${Calc.fmt(c.bonus)}</b></div>` : ''}
+            ${c.deduct ? `<div class="ledger-row"><span>خصومات</span><b>−${Calc.fmt(c.deduct)}</b></div>` : ''}
+            <div class="ledger-row"><span>الإجمالي</span><b>${Calc.fmt(c.gross)}</b></div>
+            <div class="ledger-row"><span>سلف</span><b>−${Calc.fmt(c.adv)}</b></div>
+          </div>
           <div class="stats">
-            <div class="stat">${icon('check')}<b>${Calc.fmt(c.w)}</b>حضر</div>
-            <div class="stat">${icon('half')}<b>${Calc.fmt(c.h)}</b>نص يوم</div>
-            <div class="stat">${icon('factory')}<b>${Calc.fmt(c.sp)}</b>واقف</div>
-            <div class="stat">${icon('x')}<b>${Calc.fmt(c.a)}</b>غاب</div>
-            <div class="stat">${icon('leave')}<b>${Calc.fmt(c.lv)}</b>إجازة</div>
+            <div class="stat"><b>${Calc.fmt(c.w)}</b>حضر</div>
+            <div class="stat"><b>${Calc.fmt(c.h)}</b>نص يوم</div>
+            <div class="stat"><b>${Calc.fmt(c.sp)}</b>واقف</div>
+            <div class="stat"><b>${Calc.fmt(c.a)}</b>غاب</div>
+            <div class="stat"><b>${Calc.fmt(c.lv)}</b>إجازة</div>
           </div>
         </section>
         ${locked() ? `<div class="lock-banner">${icon('lock')} الشهر ده اتقبض ومقفول${ro ? '' : ' — دوس «إلغاء القبض» عشان تعدّل'}</div>` : ''}
@@ -74,16 +80,6 @@ window.Account = (() => {
             <div class="stepper"><button data-tot="-1">−</button><b>${Calc.fmt(data.ot[tk] || 0)}</b><button data-tot="1">+</button></div>
           </div>
         </section>` : ''}
-        <div class="action-row rise d2">
-          <button class="btn ghost" id="qAdv">${icon('wallet')} السلف${c.adv ? ' · ' + Calc.fmt(c.adv) : ''}</button>
-          <button class="btn ghost" id="qSlip">${icon('doc')} كشف قبض</button>
-          ${ro ? `<button class="btn ghost" id="qReqAdv">${icon('wallet')} طلب سلفة</button>
-          <button class="btn ghost" id="qReqLeave">${icon('leave')} طلب إجازة</button>`
-          : `<button class="btn ghost" id="qAdj">${icon('gift')} مكافأة / خصم</button>
-          <button class="btn ghost" id="qPaid">${icon('check')} ${c.paid ? 'إلغاء القبض' : 'تم القبض'}</button>
-          <button class="btn ghost" id="qSet">${icon('gear')} إعدادات الشهر</button>
-          <button class="btn ghost" id="qMore">${icon('menu')} المزيد</button>`}
-        </div>
         <section class="card rise d3" id="calCard">
           <div class="progress">
             <div class="pt"><span>اتسجل ${Calc.fmt(c.recorded)} يوم من ${Calc.fmt(dim)}</span><span>${Calc.fmt(Math.round(c.recorded / dim * 100))}٪</span></div>
@@ -98,6 +94,16 @@ window.Account = (() => {
             <span><i style="background:var(--leave-bg)"></i>إجازة</span>
           </div>
         </section>
+        <div class="action-row rise d2">
+          <button class="btn ghost" id="qAdv">${icon('wallet')} السلف${c.adv ? ' · ' + Calc.fmt(c.adv) : ''}</button>
+          <button class="btn ghost" id="qSlip">${icon('doc')} كشف قبض</button>
+          ${ro ? `<button class="btn ghost" id="qReqAdv">${icon('wallet')} طلب سلفة</button>
+          <button class="btn ghost" id="qReqLeave">${icon('leave')} طلب إجازة</button>`
+          : `<button class="btn ghost" id="qAdj">${icon('gift')} مكافأة / خصم</button>
+          <button class="btn ghost" id="qPaid">${icon('check')} ${c.paid ? 'إلغاء القبض' : 'تم القبض'}</button>
+          <button class="btn ghost" id="qSet">${icon('gear')} إعدادات الشهر</button>
+          <button class="btn ghost" id="qMore">${icon('menu')} المزيد</button>`}
+        </div>
       </div>`;
       UI.countUp($('#total', root), c.net);
       bind();

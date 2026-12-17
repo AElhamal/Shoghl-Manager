@@ -13,7 +13,7 @@ window.UI = (() => {
     left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5a3.5 3.5 0 010 7M21 20c0-2.8-1.8-4.7-4.5-5.3"/>',
     home: '<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M5.2 18.8l2.1-2.1M16.7 7.3l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/>',
     doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
     save: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
     up: '<path d="M12 21V9M7 14l5-5 5 5M4 4h16"/>',
@@ -49,7 +49,7 @@ window.UI = (() => {
     t.classList.add('on');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4500 : 2200);
   }
-  const AV_COLORS = ['#e4571d','#54677c','#96690f','#5b7a4a','#7a4a6b','#3f6b6b','#a63d2a','#4a5a8a'];
+  const AV_COLORS = ['#1b1713','#3b322a','#5d6b7c','#9a7237','#a2503f','#6b5b73','#4a4038','#7d7160'];
   function avatar(name, cls, photo) {
     const n = String(name || '؟').trim();
     if (photo && /^data:image\/(jpeg|png|webp);base64,/.test(photo))
