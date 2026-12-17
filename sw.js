@@ -1,4 +1,4 @@
-const V = 'shoghl-manager-v11';
+const V = 'shoghl-manager-v13';
 const SHELL = ['./', './index.html', './manifest.json', './css/app.css',
   './js/calc.js', './js/store.js', './js/ui.js', './js/account.js', './js/xlsx.js', './js/app.js', './js/cloud.js',
   './firebase-config.js', './icon-192.png', './icon-512.png', './maskable-512.png',
@@ -10,6 +10,13 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x))))
     .then(() => self.clients.claim()));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return clients.openWindow('./');
+  }));
 });
 self.addEventListener('fetch', e => {
   const r = e.request;

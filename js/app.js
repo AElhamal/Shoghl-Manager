@@ -12,6 +12,8 @@
   let attDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
   let cloudRequests = [];
+  let newReqKeys = new Set();    // طلبات جديدة لسه المدير ما فتحهاش
+  let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
   let managerEmail = '';
@@ -61,7 +63,7 @@
       else if (role === 'manager') Store.session.set({ role: 'manager', email: MANAGER_EMAIL });
     },
     busy: UI.busy, busyOff: UI.busyOff,
-    onCloudRequests: list => { cloudRequests = list || []; if (role === 'manager' && !openWorkerId) render(); }
+    onCloudRequests: list => { cloudRequests = list || []; checkNewRequests(true); }
   };
   Store.onSave(root => {
     if (role !== 'manager') return;
@@ -111,11 +113,66 @@
     }));
     if (changed) render();
   }
+  /* مفتاح ثابت للطلب: نفس الطلب ممكن يوصل محلي وسحابي فما يتكررش */
+  const reqKey = r => [Store.normName(r.name), r.kind, Number(r.amt) || 0,
+    r.date || '', String(r.note || '').trim()].join('|');
   const pendingRequests = () => {
-    const local = Store.requests.get().filter(r => r.status === 'pending');
-    const seen = new Set(local.map(r => r.id));
-    return [...local, ...cloudRequests.filter(r => r.status === 'pending' && !seen.has(r.id))];
+    const seen = new Set(), out = [];
+    [...Store.requests.get(), ...cloudRequests].forEach(r => {
+      if (!r || r.status !== 'pending') return;
+      const k = reqKey(r);
+      if (seen.has(k)) return;
+      seen.add(k); out.push(r);
+    });
+    return out;
   };
+  const reqText = r => (r.name || 'عامل') + ' · ' + (r.kind === 'advance'
+    ? 'طلب سلفة ' + Calc.fmt(r.amt) + ' جنيه'
+    : 'طلب إجازة ' + (r.date || ''));
+  function browserNotify(title, body, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body, tag, icon: 'icon-192.png', badge: 'favicon-32.png', dir: 'rtl', lang: 'ar' };
+    const plain = () => { try { new Notification(title, opts); } catch (e) {} };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((_, rej) => setTimeout(rej, 400))
+        ]).then(reg => {
+          if (reg && reg.showNotification) return reg.showNotification(title, opts);
+          plain();
+        }).catch(plain);
+      } else plain();
+    } catch (e) { plain(); }
+  }
+  /* إشعار فوري للمدير أول ما عامل يبعت طلب سلفة أو إجازة */
+  function checkNewRequests(renderIfNone) {
+    if (role !== 'manager') return;
+    const seen = new Set(Store.reqSeen.get());
+    const fresh = pendingRequests().filter(r => !seen.has(reqKey(r)));
+    if (!fresh.length) { if (renderIfNone && !openWorkerId) render(); return; }
+    fresh.forEach(r => { seen.add(reqKey(r)); newReqKeys.add(reqKey(r)); });
+    Store.reqSeen.set([...seen]);
+    if (!openWorkerId) render();
+    const msg = fresh.length === 1 ? '🔔 طلب جديد: ' + reqText(fresh[0])
+      : '🔔 ' + Calc.fmt(fresh.length) + ' طلبات جديدة من العمال';
+    toast(msg, { label: 'شوف الطلبات', fn: openRequests });
+    fresh.forEach(r => browserNotify('طلب جديد من العمال', reqText(r), 'req-' + reqKey(r)));
+    try { navigator.vibrate && navigator.vibrate(120); } catch (e) {}
+  }
+  function startReqWatch() {
+    stopReqWatch();
+    checkNewRequests();
+    /* المحلي: تبويب/جهاز تاني على نفس المتصفح + فحص دوري، والسحابي onSnapshot */
+    reqPollTimer = setInterval(checkNewRequests, 3000);
+  }
+  function stopReqWatch() {
+    if (reqPollTimer) clearInterval(reqPollTimer);
+    reqPollTimer = null;
+  }
+  addEventListener('storage', e => {
+    if (e.key === 'shoghl_mgr_requests') checkNewRequests();
+  });
 
   /* ---------- تسجيل الدخول ---------- */
   function renderLogin() {
@@ -150,6 +207,7 @@
     Store.autoBackups.daily();
     closeSheets();
     render();
+    startReqWatch();
   }
   function openManagerLogin() {
     sheet(`<h2>${icon('lock')} دخول المدير</h2>
@@ -189,6 +247,8 @@
     });
   }
   async function managerLogout() {
+    stopReqWatch();
+    newReqKeys.clear();
     Store.session.set(null);
     managerEmail = '';
     role = null; openWorkerId = null;
@@ -350,9 +410,11 @@
     const title = isAttToday() ? 'حضور النهاردة'
       : 'حضور ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
     const unreg = Store.workers().filter(w => !w.data.days[attKey()]).length;
-    const reqs = pendingRequests().length;
+    const reqList = pendingRequests();
+    const reqs = reqList.length;
+    const newReqs = reqList.filter(r => newReqKeys.has(reqKey(r))).length;
     return `${heroHTML()}
-      ${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني</button>` : ''}
+      ${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني${newReqs ? `<span class="req-new">${Calc.fmt(newReqs)} جديد</span>` : ''}</button>` : ''}
       ${unreg ? `<div class="banner" id="unregBanner">⚠️ لسه ${Calc.fmt(unreg)} ما اتسجلوش ${isAttToday() ? 'النهاردة' : 'في اليوم ده'}</div>` : ''}
       <div class="sec-head"><h2 id="attTitle">${title}</h2>
         <div class="day-nav">
@@ -376,9 +438,8 @@
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sLook"><span class="oi">${icon('sun')}</span>المظهر<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sXlsx"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
-      <div class="note" style="margin:0">بيفتح في Excel أو Google Sheets</div>
-      <button class="menu-row" id="sCsv"><span class="oi">${icon('doc')}</span>كشف مرتبات CSV<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
+      <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
       ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
     </div>`;
   }
@@ -434,8 +495,8 @@
     bind('#sCloud', openCloud);
     bind('#sLook', openLook);
     bind('#sXlsx', exportXlsx);
-    bind('#sCsv', exportCsv);
     bind('#sAutoBk', openAutoBackups);
+    bind('#sReqNotif', enableReqNotifications);
     bind('#sUndo', doUndo);
     bind('#reqStrip', openRequests);
   }
@@ -690,6 +751,17 @@
       $('#clOut', el).onclick = managerLogout;
     });
   }
+  async function enableReqNotifications() {
+    if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
+    if (Notification.permission === 'granted') { toast('إشعارات الطلبات مفعّلة ✓'); return; }
+    if (Notification.permission === 'denied') { toast('الإشعارات مقفولة من إعدادات المتصفح'); return; }
+    try {
+      const p = await Notification.requestPermission();
+      render();
+      toast(p === 'granted' ? 'اتفعّلت إشعارات الطلبات ✓' : 'ما اتفعّلتش الإشعارات');
+      if (p === 'granted') browserNotify('حساب الشغل', 'هيوصلك إشعار أول ما عامل يبعت طلب', 'req-enabled');
+    } catch (e) { toast('ما قدرناش نفعّل الإشعارات'); }
+  }
   function openLook() {
     sheet(`<h2>المظهر</h2>
       <div class="seg tri" id="thSeg">
@@ -812,33 +884,12 @@
       'كشف مرتبات — ' + monthLabel);
     const u = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = u;
-    a.download = 'كشف-مرتبات-' + k + '.xlsx';
+    a.download = 'payroll-' + k + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(u), 4000);
     toast('اتنزل كشف المرتبات ✓');
   }
 
-  function exportCsv() {
-    const k = monthKey();
-    const head = ['العامل','سعر اليوم','حضر','نص يوم','واقف','إجازة','غاب','ساعات إضافي','أساسي','إضافي','مكافآت','خصومات','إجمالي','سلف','صافي','الحالة'];
-    const rows = Store.workers().map(w => {
-      const c = Calc.month(w.data, k);
-      return [w.name, c.s.rate, c.w, c.h, c.sp, c.lv, c.a, c.oh, Calc.r2(c.base), Calc.r2(c.otp),
-        Calc.r2(c.bonus), Calc.r2(c.deduct), Calc.r2(c.gross), Calc.r2(c.adv), Calc.r2(c.net),
-        c.paid ? 'اتقبض' : 'لسه'];
-    });
-    const pp = payrollParts();
-    rows.push(['الإجمالي','','','','','','','',Calc.r2(pp.base),Calc.r2(pp.otp),Calc.r2(pp.bonus),Calc.r2(pp.deduct),
-      Calc.r2(pp.base + pp.otp + pp.bonus - pp.deduct),Calc.r2(pp.adv),Calc.r2(pp.net),'']);
-    const csv = '\uFEFF' + [head, ...rows]
-      .map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-    const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = u;
-    a.download = 'مرتبات-' + k + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 4000);
-    toast('اتنزل كشف المرتبات ✓');
-  }
   function openAutoBackups() {
     const list = Store.autoBackups.list().slice().reverse();
     sheet(`<h2>نسخ تلقائية يومية</h2>
@@ -870,6 +921,7 @@
     return null;
   }
   function openRequests() {
+    newReqKeys.clear();
     const drawSheet = async () => {
       const reqs = pendingRequests();
       const rows = [];
@@ -1003,7 +1055,7 @@
 
   /* بداية التشغيل: استرجاع الجلسة */
   const ses = Store.session.get();
-  if (ses && ses.role === 'manager' && String(ses.email || '').toLowerCase() === MANAGER_EMAIL) { managerEmail = MANAGER_EMAIL; role = 'manager'; Store.autoBackups.daily(); render(); }
+  if (ses && ses.role === 'manager' && String(ses.email || '').toLowerCase() === MANAGER_EMAIL) { managerEmail = MANAGER_EMAIL; role = 'manager'; Store.autoBackups.daily(); render(); startReqWatch(); }
   else if (ses && ses.role === 'worker' && ses.name && ses.code) {
     const local = Store.findByLogin(ses.name, ses.code);
     const cache = Store.workerCache.get();

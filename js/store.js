@@ -1,7 +1,7 @@
 /* حساب الشغل — البيانات والحفظ والترحيل */
 window.Store = (() => {
   const LS = 'shoghl_mgr_v1', SES = 'shoghl_mgr_session', VCACHE = 'shoghl_mgr_worker_view', LOOK = 'shoghl_mgr_look';
-  const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read', PHOTOS = 'shoghl_mgr_photos';
+  const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read', PHOTOS = 'shoghl_mgr_photos', REQSEEN = 'shoghl_mgr_req_seen';
   const num = v => Math.max(0, Number(v) || 0);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const normName = s => String(s || '').trim().replace(/\s+/g, ' ');
@@ -157,6 +157,8 @@ window.Store = (() => {
       set(v) { try { localStorage.setItem(LOOK, JSON.stringify(v)); } catch (e) {} }
     },
     requests: { get: () => readJSON(REQS, []), set: v => writeJSON(REQS, v) },
+    /* طلبات المدير شاف إشعارها، عشان الإشعار ما يتكررش */
+    reqSeen: { get: () => readJSON(REQSEEN, []), set: v => writeJSON(REQSEEN, v.slice(-300)) },
     autoBackups: {
       list: () => readJSON(AUTOBK, []),
       daily() {
