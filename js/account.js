@@ -41,7 +41,7 @@ window.Account = (() => {
       <div class="view">
         <div class="topbar">
           ${ctx.onBack ? `<button class="text-btn" id="backWorkers">${icon('right')} العمال</button>` : ''}
-          ${UI.avatar(ctx.name)}<div class="brand">${esc(ctx.name)}</div><div class="sp"></div>
+          ${ro && ctx.onPhoto ? `<button class="avatar-btn" id="myPhoto" aria-label="صورتي">${UI.avatar(ctx.name, '', ctx.photo)}</button>` : UI.avatar(ctx.name, '', ctx.photo)}<div class="brand">${esc(ctx.name)}</div><div class="sp"></div>
           ${ro ? `<button class="icon-btn bell-btn" id="bellBtn" aria-label="الإشعارات">${icon('bell')}${ctx.unread ? `<em class="badge">${Calc.fmt(ctx.unread)}</em>` : ''}</button>` : ''}
           ${ctx.onLogout ? `<button class="text-btn" id="acctOut">خروج</button>` : ''}
         </div>
@@ -114,6 +114,7 @@ window.Account = (() => {
       on('#qAdj', openAdj);
       on('#qPaid', togglePaid);
       on('#bellBtn', () => ctx.onBell && ctx.onBell());
+      on('#myPhoto', openPhoto);
       on('#qReqAdv', () => ctx.onRequest && ctx.onRequest('advance'));
       on('#qReqLeave', () => ctx.onRequest && ctx.onRequest('leave'));
       on('#qSet', openSettings);
@@ -388,6 +389,52 @@ window.Account = (() => {
             <div class="bar"><i style="width:${Math.max(3, Math.max(0, r.net) / mx * 100)}%"></i></div>
             <small>حضر ${Calc.fmt(r.w)}${r.h ? ' (+' + Calc.fmt(r.h) + ' نص)' : ''}${r.oh ? ' · إضافي ' + Calc.fmt(r.oh) + 'س' : ''} · واقف ${Calc.fmt(r.sp)} · غاب ${Calc.fmt(r.a)}${r.adv ? ' · سلف ' + Calc.fmt(r.adv) : ''}</small></div>`;
         }).join('') : '<div class="empty">لسه مفيش بيانات</div>'}`);
+    }
+
+
+    /* صورة العامل من موبايله: اختيار، ضغط ٢٥٦، معاينة، حفظ/حذف */
+    function openPhoto() {
+      let picked = ctx.photo || '';
+      sheet(`<h2>صورتي</h2>
+        <div id="phPrev">${picked ? `<img class="photo-prev" src="${picked}" alt="">` : ''}</div>
+        <input type="file" id="phFile" accept="image/*" class="hide">
+        <button class="btn accent" id="phPick">اختار صورة</button>
+        <button class="btn" id="phSave" style="margin-top:8px" ${picked ? '' : 'disabled'}>حفظ</button>
+        ${ctx.photo ? '<button class="btn ghost" id="phDel" style="margin-top:8px">حذف الصورة</button>' : ''}
+        <div class="err" id="phErr"></div>`, el => {
+        const err = $('#phErr', el), save = $('#phSave', el);
+        $('#phPick', el).onclick = () => $('#phFile', el).click();
+        $('#phFile', el).onchange = async e => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          if (!/^image\//.test(f.type)) { err.textContent = 'اختار صورة'; return; }
+          if (f.size > 20 * 1024 * 1024) { err.textContent = 'الصورة كبيرة أوي'; return; }
+          try {
+            picked = await compressPhoto(f);
+            $('#phPrev', el).innerHTML = `<img class="photo-prev" src="${picked}" alt="">`;
+            save.disabled = false; err.textContent = '';
+          } catch (x) { err.textContent = 'مقدرش يقرأ الصورة دي'; }
+        };
+        save.onclick = async () => {
+          if (!picked) return;
+          save.disabled = true;
+          try { await ctx.onPhoto(picked); closeSheets(); }
+          catch (x) { err.textContent = 'مقدرش يحفظ الصورة'; save.disabled = false; }
+        };
+        const del = $('#phDel', el);
+        if (del) del.onclick = async () => { await ctx.onPhoto(''); closeSheets(); };
+      });
+    }
+    async function compressPhoto(file) {
+      const bmp = await createImageBitmap(file);
+      for (const [dim, q] of [[256, .8], [256, .65], [192, .6], [160, .55]]) {
+        const cv = document.createElement('canvas'); cv.width = cv.height = dim;
+        const side = Math.min(bmp.width, bmp.height);
+        cv.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, dim, dim);
+        const url = cv.toDataURL('image/jpeg', q);
+        if (url.length <= 200000) return url;
+      }
+      throw new Error('too big');
     }
 
     draw();

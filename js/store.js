@@ -1,7 +1,7 @@
 /* حساب الشغل — البيانات والحفظ والترحيل */
 window.Store = (() => {
   const LS = 'shoghl_mgr_v1', SES = 'shoghl_mgr_session', VCACHE = 'shoghl_mgr_worker_view', LOOK = 'shoghl_mgr_look';
-  const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read';
+  const REQS = 'shoghl_mgr_requests', AUTOBK = 'shoghl_mgr_auto_backups', UNDO = 'shoghl_mgr_undo', NREAD = 'shoghl_mgr_notif_read', PHOTOS = 'shoghl_mgr_photos';
   const num = v => Math.max(0, Number(v) || 0);
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const normName = s => String(s || '').trim().replace(/\s+/g, ' ');
@@ -169,6 +169,17 @@ window.Store = (() => {
       }
     },
     notifRead: { get: () => readJSON(NREAD, []), set: v => writeJSON(NREAD, v.slice(-200)) },
+    /* صور العمال: كاش على الجهاز، الأصل في Firestore workerPhotos */
+    photos: {
+      key: (name, code) => normName(name) + '|' + String(code || '').trim().toUpperCase(),
+      valid: p => typeof p === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p) && p.length <= 210000,
+      get(name, code) { const p = readJSON(PHOTOS, {})[Store.photos.key(name, code)]; return Store.photos.valid(p) ? p : ''; },
+      set(name, code, photo) {
+        const all = readJSON(PHOTOS, {}), k = Store.photos.key(name, code);
+        if (photo && Store.photos.valid(photo)) all[k] = photo; else delete all[k];
+        writeJSON(PHOTOS, all);
+      }
+    },
     normRoot, normData, validBackup, genCode, normName, num
   };
   return Store;

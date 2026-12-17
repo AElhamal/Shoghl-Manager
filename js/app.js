@@ -90,6 +90,27 @@
     });
     return { base, otp, adv, bonus, deduct, paid, remaining: net - paid, net };
   }
+  /* صور العمال: كاش الجهاز + جلب من السحابة */
+  const photoFor = w => Store.photos.get(w.name, w.code);
+  let photoFetchKey = '';
+  async function fetchPhotos() {
+    if (!window.cloudFetchPhoto) return;
+    const list = role === 'manager' ? Store.workers()
+      : role === 'worker' && workerView ? [{ name: workerView.name, code: workerCreds().code }] : [];
+    const key = list.map(w => Store.photos.key(w.name, w.code)).join(',');
+    if (!list.length || key === photoFetchKey) return;
+    photoFetchKey = key;
+    let changed = false;
+    await Promise.all(list.map(async w => {
+      try {
+        const p = await window.cloudFetchPhoto(w.name, w.code);
+        if (Store.photos.valid(p) && p !== Store.photos.get(w.name, w.code)) {
+          Store.photos.set(w.name, w.code, p); changed = true;
+        }
+      } catch (e) {}
+    }));
+    if (changed) render();
+  }
   const pendingRequests = () => {
     const local = Store.requests.get().filter(r => r.status === 'pending');
     const seen = new Set(local.map(r => r.id));
@@ -122,6 +143,7 @@
     $('#eTitle').addEventListener('click', secretTap);
   }
   function enterManager() {
+    photoFetchKey = '';
     managerEmail = MANAGER_EMAIL;
     role = 'manager'; tab = 'home'; openWorkerId = null;
     Store.session.set({ role: 'manager', email: MANAGER_EMAIL });
@@ -202,6 +224,7 @@
   }
 
   function enterWorker(view, name, code) {
+    photoFetchKey = '';
     role = 'worker';
     workerView = { name: view.name, data: Store.normData(view.data) };
     Store.workerCache.set({ name: view.name, code, data: workerView.data });
@@ -220,7 +243,7 @@
       const w = Store.worker(openWorkerId);
       app.innerHTML = '<div id="acctRoot"></div>' + bottomNav();
       Account.render($('#acctRoot'), {
-        name: w.name, data: w.data, y, m,
+        name: w.name, data: w.data, y, m, photo: photoFor(w),
         onChange: () => Store.save(),
         onNotify: (text, nkey) => notifyWorker(w, text, nkey),
         onBack: () => { openWorkerId = null; render(); }
@@ -291,7 +314,7 @@
       const label = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب', l: 'إجازة' }[v] || 'لسه ما اتسجلش';
       const lk = lockedMonth(w, tk.slice(0, 7));
       return `<div class="attrow" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
-        <div class="attrow-top"><span class="name-wrap">${UI.avatar(w.name, 'sm')}<span class="name">${esc(w.name)}</span></span>
+        <div class="attrow-top"><span class="name-wrap">${UI.avatar(w.name, 'sm', photoFor(w))}<span class="name">${esc(w.name)}</span></span>
         <span class="st ${v ? 'done' : ''}">${lk ? '🔒 ' : ''}${label}</span></div>
         <div class="status-grid">${Account.STATUS.map(([s, l, ic]) =>
           `<button data-s="${s}" class="${v === s ? 'on' : ''}">${icon(ic)}${l}</button>`).join('')}</div>
@@ -306,7 +329,7 @@
     return list.map((w, i) => {
       const c = Calc.month(w.data, k);
       return `<div class="wrow ${w.id === Store.root.activeId ? 'active' : ''}" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
-        <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name)}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض 🔒</span>' : ''}</span>
+        <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name, '', photoFor(w))}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض 🔒</span>' : ''}</span>
         <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span></div>
         <div class="meta"><span>الكود</span><span class="code">${esc(w.code)}</span>
           <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
@@ -454,6 +477,7 @@
         else if (act === 'del') {
           if (await confirmBox('حذف ' + w.name + ' وحسابه نهائياً؟', 'حذف')) {
             if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(w.name, w.code);
+            Store.photos.set(w.name, w.code, '');
             Store.deleteWorker(w.id); render(); toastUndo('اتحذف ✓');
           }
         }
@@ -521,8 +545,10 @@
           && Store.normName(x.name) === name && String(x.code).toUpperCase() === code);
         if (clash) { $('#wMsg', el).textContent = 'الاسم والكود دول مستخدمين لعامل تاني'; return; }
         const codeChanged = name !== w.name || code !== w.code;
-        if (codeChanged && window.cloudDeleteWorkerView)
-          window.cloudDeleteWorkerView(w.name, w.code);
+        if (codeChanged) {
+          if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(w.name, w.code);
+          Store.photos.set(w.name, w.code, '');
+        }
         w.name = name; w.code = code;
         if (codeChanged) notifyWorker(w, 'اتغير كود دخولك، الكود الجديد: ' + code);
         notifyWorker(w, 'اتعدلت بياناتك: سعر اليوم ' + Calc.fmt(Store.num($('#wRate', el).value)) + ' جنيه', 'edit-' + Calc.todayKey());
@@ -736,7 +762,7 @@
       }
       sheet(`<h2>طلبات العمال</h2>
         ${rows.length ? rows.map(({ r, w }, i) => `<div class="req-row">
-          <div class="name-wrap">${UI.avatar(r.name || (w && w.name) || '؟', 'sm')}
+          <div class="name-wrap">${UI.avatar(r.name || (w && w.name) || '؟', 'sm', w ? photoFor(w) : '')}
             <b>${esc(r.name || (w && w.name) || 'عامل')}</b></div>
           <div style="margin-top:6px;font-weight:800">${r.kind === 'advance'
             ? 'طلب سلفة ' + Calc.fmt(r.amt) + ' جنيه'
@@ -829,8 +855,21 @@
   function renderWorker() {
     app.className = 'no-nav';
     app.innerHTML = '<div id="acctRoot"></div>';
+    const creds = workerCreds();
     Account.render($('#acctRoot'), {
       name: workerView.name, data: workerView.data, readonly: true, y, m,
+      photo: Store.photos.get(creds.name, creds.code),
+      onPhoto: async photo => {
+        if (photo && !Store.photos.valid(photo)) throw new Error('invalid photo');
+        Store.photos.set(creds.name, creds.code, photo);
+        let cloudOk = false;
+        try {
+          if (photo && window.cloudSavePhoto) { await window.cloudSavePhoto(creds.name, creds.code, photo); cloudOk = true; }
+          if (!photo && window.cloudDeletePhoto) { await window.cloudDeletePhoto(creds.name, creds.code); cloudOk = true; }
+        } catch (e) {}
+        render();
+        toast(photo ? (cloudOk ? 'اتحفظت صورتك ✓' : 'اتحفظت على موبايلك، هتوصل للمدير لما النت يرجع') : 'اتحذفت الصورة ✓');
+      },
       unread: unreadCount(),
       onBell: openNotifications,
       onRequest: openWorkerRequest,
@@ -842,6 +881,7 @@
     if (role === 'manager') renderManager();
     else if (role === 'worker' && workerView) renderWorker();
     else renderLogin();
+    if (role) { setTimeout(fetchPhotos, 300); setTimeout(fetchPhotos, 2500); }
   }
 
   /* بداية التشغيل: استرجاع الجلسة */

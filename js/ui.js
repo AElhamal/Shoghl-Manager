@@ -50,8 +50,10 @@ window.UI = (() => {
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 4500 : 2200);
   }
   const AV_COLORS = ['#e4571d','#54677c','#96690f','#5b7a4a','#7a4a6b','#3f6b6b','#a63d2a','#4a5a8a'];
-  function avatar(name, cls) {
+  function avatar(name, cls, photo) {
     const n = String(name || '؟').trim();
+    if (photo && /^data:image\/(jpeg|png|webp);base64,/.test(photo))
+      return `<img class="avatar ${cls || ''}" src="${photo}" alt="">`;
     let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) >>> 0;
     return `<span class="avatar ${cls || ''}" style="background:${AV_COLORS[h % AV_COLORS.length]}">${esc(n[0] || '؟')}</span>`;
   }

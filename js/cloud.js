@@ -63,7 +63,20 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
   };
   window.cloudDeleteWorkerView = async (name, code) => {
     if (!isManagerUser(auth.currentUser)) return;
-    try { await deleteDoc(doc(fs, 'workerViews', await viewId(name, code))); } catch (e) {}
+    const id = await viewId(name, code);
+    try { await deleteDoc(doc(fs, 'workerViews', id)); } catch (e) {}
+    try { await deleteDoc(doc(fs, 'workerPhotos', id)); } catch (e) {}
+  };
+  /* صورة العامل: العامل يحطها من موبايله والمدير يشوفها */
+  window.cloudFetchPhoto = async (name, code) => {
+    const s = await getDoc(doc(fs, 'workerPhotos', await viewId(name, code)));
+    return s.exists() ? (s.data().photo || '') : '';
+  };
+  window.cloudSavePhoto = async (name, code, photo) => {
+    await setDoc(doc(fs, 'workerPhotos', await viewId(name, code)), { photo, t: Date.now() });
+  };
+  window.cloudDeletePhoto = async (name, code) => {
+    try { await deleteDoc(doc(fs, 'workerPhotos', await viewId(name, code))); } catch (e) {}
   };
 
   const save1 = d => setDoc(ref, { json: JSON.stringify(d), t: d._t });
