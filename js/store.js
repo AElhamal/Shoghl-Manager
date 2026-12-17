@@ -134,6 +134,13 @@ window.Store = (() => {
       root.workers.push(w); root.activeId = w.id; Store.save();
       return w;
     },
+    moveWorker(id, dir) {
+      const i = root.workers.findIndex(w => w.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= root.workers.length) return false;
+      [root.workers[i], root.workers[j]] = [root.workers[j], root.workers[i]];
+      Store.save();
+      return true;
+    },
     deleteWorker(id) {
       root.workers = root.workers.filter(w => w.id !== id);
       if (!root.workers.length) root.workers = normRoot(null).workers;

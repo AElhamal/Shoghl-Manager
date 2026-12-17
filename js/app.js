@@ -17,7 +17,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.23'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.25'; // تتحدث مع كل إصدار
   let managerEmail = '';
 
   /* المظهر: تلقائي / فاتح / غامق (بيتحفظ على الجهاز) */
@@ -435,7 +435,8 @@
       const c = Calc.month(w.data, k);
       return `<div class="wrow ${w.id === Store.root.activeId ? 'active' : ''}" data-wid="${w.id}" style="animation-delay:${Math.min(i * 50, 300)}ms">
         <div class="wrow-top"><span class="name-wrap">${UI.avatar(w.name, '', photoFor(w))}<span class="name">${esc(w.name)}</span>${c.paid ? '<span class="paid-tag">اتقبض</span>' : ''}</span>
-        <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span></div>
+        <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span>
+        <span class="move-btns"><button class="move-btn" data-move="-1" aria-label="طلّع ${esc(w.name)} لفوق" ${i === 0 ? 'disabled' : ''}>▲</button><button class="move-btn" data-move="1" aria-label="نزّل ${esc(w.name)} لتحت" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></span></div>
         <div class="meta"><span>الكود</span><span class="code">${esc(w.code)}</span>
           <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
         ${c.adv > c.gross && c.adv > 0 ? '<div class="warn" style="margin-top:9px">⚠️ السلف أكبر من إجمالي الشهر</div>' : ''}
@@ -574,6 +575,9 @@
   function bindWorkerRows() {
     $$('#homeWList .wrow').forEach(row => {
       const w = Store.worker(row.dataset.wid);
+      $$('[data-move]', row).forEach(b => b.onclick = () => {
+        if (Store.moveWorker(w.id, Number(b.dataset.move))) render();
+      });
       $$('[data-act]', row).forEach(b => b.onclick = async () => {
         const act = b.dataset.act;
         if (act === 'adv') openAdvance(w);
