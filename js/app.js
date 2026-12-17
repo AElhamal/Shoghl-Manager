@@ -393,10 +393,7 @@
         <div class="acts">
           <button class="chip-btn open" data-act="open">فتح الحساب</button>
           <button class="chip-btn adv" data-act="adv">سلفة</button>
-          <button class="chip-btn" data-act="adj">مكافأة / خصم</button>
           <button class="chip-btn ${c.paid ? 'paid-on' : ''}" data-act="paid">${c.paid ? 'إلغاء القبض' : 'تم القبض'}</button>
-          <button class="chip-btn" data-act="slip">كشف قبض</button>
-          <button class="chip-btn" data-act="copy">نسخ الكود</button>
           <button class="chip-btn" data-act="edit">تعديل</button>
           <button class="chip-btn del" data-act="del">حذف</button>
         </div></div>`;

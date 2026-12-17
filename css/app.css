@@ -126,7 +126,9 @@ img.avatar{object-fit:cover}
 .wrow .net{font-size:18px;font-weight:700;white-space:nowrap;color:var(--accent)}
 .wrow .net small{font-size:11.5px;color:var(--muted);font-weight:600}
 .wrow .meta{color:var(--muted);font-size:12px;font-weight:600;margin-top:5px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.wrow .acts{display:flex;gap:7px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.wrow .acts{display:flex;gap:6px;margin-top:12px;flex-wrap:nowrap;align-items:center}
+.wrow .acts .chip-btn.open{flex:1.45 1 0}
+.wrow .acts .chip-btn{flex:1 1 0;min-width:0;padding:9px 2px;font-size:12px;text-align:center}
 .wrow .acts .chip-btn{white-space:nowrap}
 .wrow .acts .chip-btn.open{background:var(--surface2);color:var(--accent);border-color:var(--surface2);font-weight:700}
 .paid-tag{background:var(--ok-bg);color:var(--ok-tx);font-size:11px;font-weight:700;border-radius:99px;padding:2px 9px}
