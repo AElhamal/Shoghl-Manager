@@ -10,10 +10,10 @@ if(!C||!C.apiKey||C.apiKey.startsWith('PASTE')){
   let ref=null,unsub=null,t=null,pt=null,flow=false;
   const ok=(u,m)=>ui({ok:true,user:u,msg:m});
   const isManager=()=>!window.getRole||window.getRole()!=='worker';
-  const viewId=(factory,name,code)=>window.sha256hex(factory+'|'+window.normName(name)+'|'+String(code).trim());
+  const viewId=(name,code)=>window.sha256hex(window.normName(name)+'|'+String(code).trim());
   /* العامل يخش من موبايله: يجيب نسخته المنشورة للقراءة بس */
-  window.cloudFetchWorker=async(factory,name,code)=>{
-    const id=await viewId(String(factory).trim(),name,code);
+  window.cloudFetchWorker=async(name,code)=>{
+    const id=await viewId(name,code);
     const s=await getDoc(doc(fs,'workerViews',id));
     if(!s.exists())return null;
     const d=s.data();return{name:d.name,data:JSON.parse(d.json)};
@@ -24,7 +24,7 @@ if(!C||!C.apiKey||C.apiKey.startsWith('PASTE')){
     clearTimeout(pt);pt=setTimeout(async()=>{
       try{const uid=auth.currentUser.uid;
         await Promise.all((root.workers||[]).map(async w=>{
-          const id=await viewId(uid,w.name,w.code);
+          const id=await viewId(w.name,w.code);
           await setDoc(doc(fs,'workerViews',id),{owner:uid,name:w.name,json:JSON.stringify(w.data),t:Date.now()});
         }));
       }catch(e){}
@@ -32,7 +32,7 @@ if(!C||!C.apiKey||C.apiKey.startsWith('PASTE')){
   };
   window.cloudDeleteWorkerView=async(name,code)=>{
     if(!auth.currentUser)return;
-    try{const id=await viewId(auth.currentUser.uid,name,code);await deleteDoc(doc(fs,'workerViews',id))}catch(e){}
+    try{const id=await viewId(name,code);await deleteDoc(doc(fs,'workerViews',id))}catch(e){}
   };
   const save1=d=>setDoc(ref,{json:JSON.stringify(d),t:d._t});
   const push=()=>{if(!ref||!isManager())return;clearTimeout(t);t=setTimeout(async()=>{
@@ -52,13 +52,12 @@ if(!C||!C.apiKey||C.apiKey.startsWith('PASTE')){
     if(!on&&!confirm('مفيش نت دلوقتي! التعديلات اللي ما اتزامنتش هتضيع. بياناتك المتزامنة قبل كده محفوظة على السحابة. تسجل خروج وتصفّر التطبيق؟'))return;
     window.busy('جاري تسجيل الخروج…');clearTimeout(t);clearTimeout(pt);
     if(ref&&on)try{const d=window.getDb();d._t=d._t||Date.now();await Promise.race([save1(d),new Promise((_,j)=>setTimeout(j,4000))])}catch(e){}
-    ref=null;window.cloudFactoryCode='';window.resetDb&&window.resetDb();
+    ref=null;window.resetDb&&window.resetDb();
     try{await signOut(auth)}catch(e){}
     window.busy('تم تسجيل الخروج ✓',true);setTimeout(()=>location.reload(),1300);
   };
   onAuthStateChanged(auth,u=>{
-    unsub&&unsub();unsub=null;ref=null;window.cloudFactoryCode=u?u.uid:'';
-    if(typeof drawWorkers==='function')drawWorkers();
+    unsub&&unsub();unsub=null;ref=null;
     if(!u){ok(null,'مش مسجل دخول. سجل بحساب جوجل عشان بيانات العمال تتحفظ على السحابة وكل عامل يقدر يخش من موبايله باسمه وكوده.');return}
     if(!isManager())return;
     ref=doc(fs,'users',u.uid);ok(u,'مسجل بـ '+u.email+'. بيتزامن…');
