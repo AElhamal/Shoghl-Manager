@@ -375,7 +375,9 @@
       <button class="menu-row" id="sBackup"><span class="oi">${icon('save')}</span>نسخة احتياطية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sLook"><span class="oi">${icon('sun')}</span>المظهر<span class="chev">${icon('left')}</span></button>
-      <button class="menu-row" id="sCsv"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
+      <button class="menu-row" id="sXlsx"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
+      <div class="note" style="margin:0">بيفتح في Excel أو Google Sheets</div>
+      <button class="menu-row" id="sCsv"><span class="oi">${icon('doc')}</span>كشف مرتبات CSV<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
     </div>`;
@@ -431,6 +433,7 @@
     bind('#sBackup', openBackup);
     bind('#sCloud', openCloud);
     bind('#sLook', openLook);
+    bind('#sXlsx', exportXlsx);
     bind('#sCsv', exportCsv);
     bind('#sAutoBk', openAutoBackups);
     bind('#sUndo', doUndo);
@@ -699,6 +702,120 @@
         $$('#thSeg button', el).forEach(x => x.classList.toggle('on', x === b));
       });
     });
+  }
+
+  function exportXlsx() {
+    const k = monthKey();
+    const monthLabel = Calc.MONTHS[m] + ' ' + y;
+    const now = new Date();
+    const genLabel = 'حساب الشغل — المدير والعمال · اتعمل يوم ' +
+      now.getDate() + ' ' + Calc.MONTHS[now.getMonth()] + ' ' + now.getFullYear();
+    const workers = Store.workers();
+    const calcs = workers.map(w => Calc.month(w.data, k));
+    const pp = payrollParts();
+    const head = ['م','العامل','سعر اليوم','حضر','نص يوم','واقف','إجازة','غاب',
+      'إضافي (ساعة)','الأساسي','الإضافي','مكافآت','خصومات','سلف','الصافي','القبض'];
+    const rows = [
+      { h: 30, cells: [{ v: 'كشف مرتبات — ' + monthLabel, s: 'title' }] },
+      { h: 20, cells: [{ v: genLabel, s: 'subtitle' }] },
+      { h: 34, cells: head.map(v => ({ v, s: 'header' })) },
+    ];
+    workers.forEach((w, i) => {
+      const c = calcs[i], alt = i % 2 === 1;
+      const cn = alt ? 'centerAlt' : 'center', rn = alt ? 'rightAlt' : 'right';
+      const mn = alt ? 'moneyAlt' : 'money', nn = alt ? 'numAlt' : 'num';
+      rows.push({ h: 21, cells: [
+        { v: i + 1, s: cn }, { v: w.name, s: rn },
+        { v: Calc.r2(c.s.rate), s: mn },
+        { v: c.w, s: nn }, { v: c.h, s: nn }, { v: c.sp, s: nn },
+        { v: c.lv, s: nn }, { v: c.a, s: nn }, { v: Calc.r2(c.oh), s: nn },
+        { v: Calc.r2(c.base), s: mn }, { v: Calc.r2(c.otp), s: mn },
+        { v: Calc.r2(c.bonus), s: mn }, { v: Calc.r2(c.deduct), s: mn },
+        { v: Calc.r2(c.adv), s: mn }, { v: Calc.r2(c.net), s: mn },
+        { v: c.paid ? 'اتقبض' : 'لسه', s: c.paid ? 'paid' : 'unpaid' },
+      ] });
+    });
+    const sum = f => Calc.r2(calcs.reduce((t, c) => t + f(c), 0));
+    rows.push({ h: 24, cells: [
+      { v: '', s: 'totCenter' }, { v: 'الإجمالي', s: 'totLabel' },
+      { v: '', s: 'totCenter' },
+      { v: sum(c => c.w), s: 'totCenter' }, { v: sum(c => c.h), s: 'totCenter' },
+      { v: sum(c => c.sp), s: 'totCenter' }, { v: sum(c => c.lv), s: 'totCenter' },
+      { v: sum(c => c.a), s: 'totCenter' }, { v: sum(c => c.oh), s: 'totCenter' },
+      { v: Calc.r2(pp.base), s: 'totMoney' }, { v: Calc.r2(pp.otp), s: 'totMoney' },
+      { v: Calc.r2(pp.bonus), s: 'totMoney' }, { v: Calc.r2(pp.deduct), s: 'totMoney' },
+      { v: Calc.r2(pp.adv), s: 'totMoney' }, { v: Calc.r2(pp.net), s: 'totMoney' },
+      { v: 'اتقبض ' + Calc.r2(pp.paid) + ' · باقي ' + Calc.r2(pp.remaining), s: 'totCenter' },
+    ] });
+    const payrollSheet = {
+      name: 'المرتبات',
+      cols: [6, 26, 13, 9, 10, 9, 9, 9, 13, 15, 14, 13, 13, 13, 16, 24],
+      merges: ['A1:P1', 'A2:P2'], freeze: 3,
+      filter: workers.length ? 'A3:P' + (3 + workers.length) : null,
+      rows,
+    };
+    // ورقة السلف
+    const advRows = [
+      { h: 30, cells: [{ v: 'كشف سلف — ' + monthLabel, s: 'title' }] },
+      { h: 20, cells: [{ v: genLabel, s: 'subtitle' }] },
+      { h: 30, cells: ['م','العامل','التاريخ','المبلغ','ملاحظة'].map(v => ({ v, s: 'header' })) },
+    ];
+    let advTotal = 0, advCount = 0;
+    workers.forEach(w => {
+      ((w.data.adv && w.data.adv[k]) || []).slice()
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        .forEach(a => {
+          advCount++; advTotal += Number(a.amt) || 0;
+          const alt = advCount % 2 === 0;
+          advRows.push({ h: 21, cells: [
+            { v: advCount, s: alt ? 'centerAlt' : 'center' },
+            { v: w.name, s: alt ? 'rightAlt' : 'right' },
+            { v: a.date || '', s: alt ? 'centerAlt' : 'center' },
+            { v: Calc.r2(Number(a.amt) || 0), s: alt ? 'moneyAlt' : 'money' },
+            { v: a.note || '', s: alt ? 'rightAlt' : 'right' },
+          ] });
+        });
+    });
+    if (!advCount) advRows.push({ h: 21, cells: [
+      { v: '', s: 'center' }, { v: 'مفيش سلف الشهر ده', s: 'right' },
+      { v: '', s: 'center' }, { v: '', s: 'center' }, { v: '', s: 'center' }] });
+    advRows.push({ h: 24, cells: [
+      { v: '', s: 'totCenter' }, { v: 'إجمالي السلف', s: 'totLabel' },
+      { v: '', s: 'totCenter' }, { v: Calc.r2(advTotal), s: 'totMoney' },
+      { v: '', s: 'totCenter' }] });
+    const advSheet = {
+      name: 'السلف', cols: [6, 26, 16, 16, 34],
+      merges: ['A1:E1', 'A2:E2'], freeze: 3,
+      filter: advCount ? 'A3:E' + (3 + advCount) : null, rows: advRows,
+    };
+    // ورقة الملخص
+    const paidCount = calcs.filter(c => c.paid).length;
+    const sumRows = [
+      { h: 30, cells: [{ v: 'ملخص مرتبات — ' + monthLabel, s: 'title' }] },
+      { h: 20, cells: [{ v: genLabel, s: 'subtitle' }] },
+    ];
+    [['عدد العمال', workers.length, 'totCenter'],
+     ['الأساسي', Calc.r2(pp.base), 'sumValue'],
+     ['الإضافي', Calc.r2(pp.otp), 'sumValue'],
+     ['مكافآت', Calc.r2(pp.bonus), 'sumValue'],
+     ['خصومات', Calc.r2(pp.deduct), 'sumValue'],
+     ['سلف', Calc.r2(pp.adv), 'sumValue'],
+     ['صافي المرتبات', Calc.r2(pp.net), 'sumNet'],
+     ['اتقبض (' + paidCount + ' عامل)', Calc.r2(pp.paid), 'sumValue'],
+     ['باقي ما اتقبضش', Calc.r2(pp.remaining), 'sumValue'],
+    ].forEach(([label, val, st]) => sumRows.push({ h: 24, cells: [
+      { v: label, s: 'sumLabel' }, { v: val, s: st }] }));
+    const sumSheet = {
+      name: 'ملخص', cols: [30, 22], merges: ['A1:B1', 'A2:B2'], rows: sumRows,
+    };
+    const blob = Xlsx.build([payrollSheet, advSheet, sumSheet],
+      'كشف مرتبات — ' + monthLabel);
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = u;
+    a.download = 'كشف-مرتبات-' + k + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast('اتنزل كشف المرتبات ✓');
   }
 
   function exportCsv() {

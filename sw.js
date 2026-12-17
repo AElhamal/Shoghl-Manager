@@ -1,6 +1,6 @@
-const V = 'shoghl-manager-v10';
+const V = 'shoghl-manager-v11';
 const SHELL = ['./', './index.html', './manifest.json', './css/app.css',
-  './js/calc.js', './js/store.js', './js/ui.js', './js/account.js', './js/app.js', './js/cloud.js',
+  './js/calc.js', './js/store.js', './js/ui.js', './js/account.js', './js/xlsx.js', './js/app.js', './js/cloud.js',
   './firebase-config.js', './icon-192.png', './icon-512.png', './maskable-512.png',
   './apple-touch-icon.png', './favicon-32.png'];
 self.addEventListener('install', e => {
