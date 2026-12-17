@@ -12,7 +12,8 @@
   let attDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let cloudState = { ok: false, user: null, msg: 'جاري التحميل…' };
   let cloudRequests = [];
-  const MANAGER_EMAIL = 'abdokhalifame@gmail.com';
+  const MANAGER_EMAIL = 'bedaya@shoghl.local';
+  const MANAGER_USERNAME = 'bedaya';
   let managerEmail = '';
 
   /* إشعار للعامل عند أي تغيير في حسابه (بيتدمج لنفس اليوم/النوع) */
@@ -131,7 +132,7 @@
   function openManagerLogin() {
     sheet(`<h2>${icon('lock')} دخول المدير</h2>
       <div class="field"><label>اسم المستخدم</label>
-        <div class="input"><input id="mgrUser" type="email" autocomplete="username" placeholder="الإيميل" style="direction:ltr;text-align:end"></div></div>
+        <div class="input"><input id="mgrUser" type="text" autocomplete="username" placeholder="bedaya" style="direction:ltr;text-align:end"></div></div>
       <div class="field"><label>كلمة السر</label>
         <div class="input"><input id="mgrPass" type="password" autocomplete="current-password" placeholder="كلمة السر" style="direction:ltr;text-align:end"></div></div>
       <div class="err" id="mgrErr"></div>
@@ -144,12 +145,12 @@
         const pass = $('#mgrPass', el).value;
         const err = $('#mgrErr', el);
         if (!user || !pass) { err.textContent = 'اكتب اسم المستخدم وكلمة السر'; return; }
-        if (user !== MANAGER_EMAIL) { err.textContent = 'الحساب ده مش حساب المدير'; return; }
+        if (user !== MANAGER_USERNAME.toLowerCase()) { err.textContent = 'الحساب ده مش حساب المدير'; return; }
         if (!window.cloudManagerSignIn) { err.textContent = 'لازم نت أول مرة عشان تسجل دخول'; return; }
         err.textContent = '';
         const btn = $('#mgrGo', el); btn.disabled = true; btn.textContent = 'جاري الدخول…';
         try {
-          const u = await window.cloudManagerSignIn(user, pass);
+          const u = await window.cloudManagerSignIn(MANAGER_EMAIL, pass);
           if (!u || String(u.email || '').toLowerCase() !== MANAGER_EMAIL) {
             err.textContent = 'الحساب ده مش حساب المدير'; return;
           }
@@ -654,7 +655,7 @@
   }
   function openCloud() {
     sheet(`<h2>الحساب والمزامنة</h2>
-      <div class="note">اسم المستخدم<br><b style="direction:ltr;display:inline-block">${esc(managerEmail || MANAGER_EMAIL)}</b></div>
+      <div class="note">اسم المستخدم<br><b style="direction:ltr;display:inline-block">${MANAGER_USERNAME}</b></div>
       <div class="note" id="cloudMsg">${esc(cloudState.msg)}</div>
       <button class="btn ghost" id="clOut">تسجيل الخروج</button>`, el => {
       $('#clOut', el).onclick = managerLogout;

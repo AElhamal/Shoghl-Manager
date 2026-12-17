@@ -5,12 +5,19 @@ service cloud.firestore {
     // مدير واحد بس: حساب الإيميل وكلمة السر بتاع عبدو
     function isManager() {
       return request.auth != null
-        && request.auth.token.email == 'abdokhalifame@gmail.com';
+        && request.auth.token.email == 'bedaya@shoghl.local';
     }
 
-    // بيانات كل مستخدم: صاحبها بس (تطبيق المدير والتطبيق الأساسي)
+    // بيانات كل مستخدم: صاحبها بس (التطبيق الأساسي)
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // بيانات المدير في مستند ثابت مش مربوط بـ uid، عشان
+    // تغيير كلمة السر (حذف المستخدم وإعادة إضافته بنفس
+    // الإيميل) ما يضيّعش البيانات.
+    match /managerData/bedaya {
+      allow read, write: if isManager();
     }
 
     // طلبات العمال (سلفة / إجازة): العامل ينشئ طلب بس،
@@ -30,13 +37,11 @@ service cloud.firestore {
 
     // نسخة العامل للقراءة بس. اسم المستند بصمة SHA-256 من
     // (اسم العامل + كود العامل) فمحدش يقدر يخمّنه،
-    // والكتابة والحذف للمدير الواحد صاحب النسخة بس.
+    // والكتابة والحذف للمدير الواحد بس (من غير شرط uid،
+    // عشان تغيير كلمة السر ما يوقفش نسخ العمال).
     match /workerViews/{id} {
       allow read: if true;
-      allow create, update: if isManager()
-        && request.resource.data.owner == request.auth.uid;
-      allow delete: if isManager()
-        && resource.data.owner == request.auth.uid;
+      allow create, update, delete: if isManager();
     }
   }
 }

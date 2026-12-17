@@ -2,7 +2,7 @@
 import { firebaseConfig as C } from '../firebase-config.js';
 const M = () => window.__mgr || {};
 const ui = s => M().ui && M().ui(s);
-const MANAGER_EMAIL = 'abdokhalifame@gmail.com';
+const MANAGER_EMAIL = 'bedaya@shoghl.local';
 const isManager = () => !M().role || M().role() !== 'worker';
 const isManagerUser = u => !!u && String(u.email || '').toLowerCase() === MANAGER_EMAIL;
 const viewId = (name, code) => window.sha256hex(window.normName(name) + '|' + String(code).trim().toUpperCase());
@@ -34,10 +34,9 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
     clearTimeout(pt);
     pt = setTimeout(async () => {
       try {
-        const uid = auth.currentUser.uid;
         await Promise.all((root.workers || []).map(async w => {
           const id = await viewId(w.name, w.code);
-          await setDoc(doc(fs, 'workerViews', id), { owner: uid, name: w.name, json: JSON.stringify(w.data), t: Date.now() });
+          await setDoc(doc(fs, 'workerViews', id), { name: w.name, json: JSON.stringify(w.data), t: Date.now() });
         }));
       } catch (e) {}
     }, 1500);
@@ -75,7 +74,7 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
       try {
         const d = M().getRoot(); d._t = d._t || Date.now();
         await save1(d); window.cloudPublish(d);
-        ok(auth.currentUser, 'مسجل بـ ' + auth.currentUser.email + '. البيانات متزامنة ✓');
+        ok(auth.currentUser, 'مسجل بـ bedaya' + '. البيانات متزامنة ✓');
       } catch (e) {
         ok(auth.currentUser, 'مقدرش يحفظ على السحابة دلوقتي. هيحاول تاني لما النت يرجع.');
       }
@@ -110,18 +109,19 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
     }
     if (M().onManagerAuth) M().onManagerAuth(u);
     if (!isManager()) return;
-    ref = doc(fs, 'users', u.uid);
+    /* مستند ثابت: تغيير كلمة السر (حذف المستخدم وإعادة إضافته) ما يضيّعش البيانات */
+    ref = doc(fs, 'managerData', 'bedaya');
     if (M().onCloudRequests) window.cloudWatchRequests(list => M().onCloudRequests(list));
-    ok(u, 'مسجل بـ ' + u.email + '. بيتزامن…');
+    ok(u, 'مسجل بـ bedaya' + '. بيتزامن…');
     unsub = onSnapshot(ref, s => {
       if (s.metadata.hasPendingWrites || !isManager()) return;
       if (!s.exists()) { window.cloudPush(); return; }
       const d = JSON.parse(s.data().json), r = d._t || 0, mine = M().getRoot()._t || 0;
       if (r > mine) {
         M().setRoot(d); window.cloudPublish(M().getRoot());
-        ok(u, 'مسجل بـ ' + u.email + '. اتحدثت بيانات من السحابة ✓');
+        ok(u, 'مسجل بـ bedaya' + '. اتحدثت بيانات من السحابة ✓');
       } else if (r < mine) window.cloudPush();
-      else { window.cloudPublish(M().getRoot()); ok(u, 'مسجل بـ ' + u.email + '. البيانات متزامنة ✓'); }
+      else { window.cloudPublish(M().getRoot()); ok(u, 'مسجل بـ bedaya' + '. البيانات متزامنة ✓'); }
     }, () => { ok(u, 'مشكلة في الاتصال بالسحابة. اتأكد من قواعد Firestore ومن النطاق المسموح.'); });
   });
 } catch (e) {
