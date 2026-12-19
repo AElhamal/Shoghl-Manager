@@ -18,6 +18,9 @@
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
   const APP_VERSION = '1.26'; // تتحدث مع كل إصدار
+  const SHIFTS = [['morning','وردية الصبح'],['evening','وردية العصر'],['night','وردية الليل'],['supervisor','المشرفين']];
+  const shiftLabel = k => (SHIFTS.find(x => x[0] === k) || [])[1] || '';
+  const shiftOptions = sel => `<option value="">من غير وردية</option>` + SHIFTS.map(([k,l]) => `<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('');
   let managerEmail = '';
 
   /* المظهر: تلقائي / فاتح / غامق (بيتحفظ على الجهاز) */
@@ -415,6 +418,7 @@
       <div class="quick-add">
         <div class="input"><input id="qaName" type="text" placeholder="اسم العامل"></div>
         <div class="input"><input id="qaRate" type="number" inputmode="numeric" min="0" placeholder="سعر اليوم"></div>
+        <div class="input"><select id="qaShift">${shiftOptions('')}</select></div>
         <button class="btn accent" id="qaAdd">إضافة عامل</button>
       </div>
       <div id="qaResult"></div>
@@ -422,7 +426,7 @@
   }
   function attendanceRowsHTML() {
     const tk = attKey();
-    return Store.workers().map((w, i) => {
+    const rowHTML = (w, i) => {
       const v = w.data.days[tk] || '';
       const label = { w: 'حضر', h: 'نص يوم', s: 'واقف', a: 'غاب', l: 'إجازة' }[v] || 'لسه ما اتسجلش';
       const lk = lockedMonth(w, tk.slice(0, 7));
@@ -434,6 +438,15 @@
         <div class="ot-row"><button class="chip-btn adv" data-adv>سلفة</button><span>إضافي</span>
           <div class="stepper"><button data-ot="-1">−</button><b>${Calc.fmt(w.data.ot[tk] || 0)}</b><button data-ot="1">+</button></div></div>
       </div>`;
+    };
+    const all = Store.workers();
+    if (!all.some(w => w.shift)) return all.map(rowHTML).join('');
+    const groups = [...SHIFTS, ['', 'من غير وردية']];
+    return groups.map(([k, label]) => {
+      const list = all.filter(w => (w.shift || '') === k);
+      if (!list.length) return '';
+      const present = list.filter(w => ['w','h'].includes(w.data.days[tk])).length;
+      return `<div class="shift-head"><b>${label}</b><span>${Calc.fmt(present)}/${Calc.fmt(list.length)} حضروا</span></div>` + list.map(rowHTML).join('');
     }).join('');
   }
   function workerRowsHTML(list) {
@@ -446,7 +459,7 @@
         <span class="net">${Calc.fmt(c.net)} <small>جنيه صافي</small></span>
         <span class="move-btns"><button class="move-btn" data-move="-1" aria-label="طلّع ${esc(w.name)} لفوق" ${i === 0 ? 'disabled' : ''}>▲</button><button class="move-btn" data-move="1" aria-label="نزّل ${esc(w.name)} لتحت" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></span></div>
         <div class="meta"><span>الكود</span><span class="code">${esc(w.code)}</span>
-          <span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
+          ${w.shift ? `<span>· ${shiftLabel(w.shift)}</span>` : ''}<span>· سعر اليوم ${Calc.fmt(c.s.rate)} · حضر ${Calc.fmt(c.w)}${c.h ? ' (+' + Calc.fmt(c.h) + ' نص)' : ''} · واقف ${Calc.fmt(c.sp)}${c.lv ? ' · إجازة ' + Calc.fmt(c.lv) : ''} · غاب ${Calc.fmt(c.a)}${c.oh ? ' · إضافي ' + Calc.fmt(c.oh) + 'س' : ''}${c.bonus ? ' · مكافآت ' + Calc.fmt(c.bonus) : ''}${c.deduct ? ' · خصومات ' + Calc.fmt(c.deduct) : ''}${c.adv ? ' · سلف ' + Calc.fmt(c.adv) : ''}</span></div>
         ${c.adv > c.gross && c.adv > 0 ? '<div class="warn" style="margin-top:9px">⚠️ السلف أكبر من إجمالي الشهر</div>' : ''}
         <div class="acts">
           <button class="chip-btn open" data-act="open">فتح الحساب</button>
@@ -532,7 +545,7 @@
       const rate = Store.num($('#qaRate').value);
       if (!name) { toast('اكتب اسم العامل'); $('#qaName').focus(); return; }
       if (!rate) { toast('اكتب سعر اليوم'); $('#qaRate').focus(); return; }
-      const w = Store.addWorker(name, rate);
+      const w = Store.addWorker(name, rate, $('#qaShift') ? $('#qaShift').value : '');
       render();
       const res = $('#qaResult');
       if (res) {
@@ -668,6 +681,7 @@
           <button data-mode="monthly" class="${s.mode === 'monthly' ? 'on' : ''}">شهري</button>
           <button data-mode="daily" class="${s.mode === 'daily' ? 'on' : ''}">يومي</button>
         </div></div>
+      <div class="field"><label>الوردية</label><div class="input"><select id="wShift">${shiftOptions(w.shift || '')}</select></div></div>
       <div class="field"><label>الكود</label>
         <div class="input"><input id="wCode" type="text" value="${esc(w.code)}" style="direction:ltr;text-align:end">
         <button class="chip-btn" id="wGen" type="button">كود جديد</button></div></div>
@@ -692,7 +706,7 @@
           if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(w.name, w.code);
           Store.photos.set(w.name, w.code, '');
         }
-        w.name = name; w.code = code;
+        w.name = name; w.code = code; w.shift = $('#wShift', el).value;
         if (codeChanged) notifyWorker(w, 'اتغير كود دخولك، الكود الجديد: ' + code);
         notifyWorker(w, 'اتعدلت بياناتك: سعر اليوم ' + Calc.fmt(Store.num($('#wRate', el).value)) + ' جنيه', 'edit-' + Calc.todayKey());
         const rate = Store.num($('#wRate', el).value), stand = Store.num($('#wStand', el).value);

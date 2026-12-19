@@ -58,7 +58,9 @@ window.Store = (() => {
   function normWorker(w) {
     w = obj(w);
     return { id: String(w.id || newId()), name: normName(w.name) || 'عامل',
-      code: String(w.code || genCode()).trim().toUpperCase(), data: normData(w.data) };
+      code: String(w.code || genCode()).trim().toUpperCase(),
+      shift: ['morning','evening','night','supervisor'].includes(w.shift) ? w.shift : '',
+      data: normData(w.data) };
   }
   /* يقبل الشكل الحالي، وشكل النسخ القديمة (عامل واحد أو قايمة عمال) */
   function normRoot(o) {
@@ -129,8 +131,8 @@ window.Store = (() => {
       return root;
     },
     clear() { root = normRoot(null); lastSaved = stripT(root); writeJSON(UNDO, []); try { localStorage.removeItem(LS); } catch (e) {} },
-    addWorker(name, rate) {
-      const w = { id: newId(), name: normName(name), code: genCode(), data: blankData(num(rate), Math.round(num(rate) / 2)) };
+    addWorker(name, rate, shift) {
+      const w = { id: newId(), name: normName(name), code: genCode(), shift: ['morning','evening','night','supervisor'].includes(shift) ? shift : '', data: blankData(num(rate), Math.round(num(rate) / 2)) };
       root.workers.push(w); root.activeId = w.id; Store.save();
       return w;
     },
