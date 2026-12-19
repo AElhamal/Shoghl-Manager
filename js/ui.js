@@ -53,7 +53,7 @@ window.UI = (() => {
   function avatar(name, cls, photo) {
     const n = String(name || '؟').trim();
     if (photo && /^data:image\/(jpeg|png|webp);base64,/.test(photo))
-      return `<img class="avatar ${cls || ''}" src="${photo}" alt="">`;
+      return `<img class="avatar ${cls || ''}" src="${photo}" alt="" data-name="${esc(n)}">`;
     let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) >>> 0;
     return `<span class="avatar ${cls || ''}" style="background:${AV_COLORS[h % AV_COLORS.length]}">${esc(n[0] || '؟')}</span>`;
   }

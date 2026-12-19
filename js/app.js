@@ -17,7 +17,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.28'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.29'; // تتحدث مع كل إصدار
   const SHIFTS = [['morning','وردية الصبح'],['evening','وردية العصر'],['night','وردية الليل'],['supervisor','المشرفين']];
   const shiftLabel = k => (SHIFTS.find(x => x[0] === k) || [])[1] || '';
   const shiftOptions = sel => `<option value="">من غير وردية</option>` + SHIFTS.map(([k,l]) => `<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('');
@@ -42,7 +42,7 @@
     if (!img || img.closest('#myPhoto')) return;
     const row = img.closest('[data-wid]');
     const w = row ? Store.worker(row.dataset.wid) : null;
-    UI.photoZoom(img.src, w ? w.name : '');
+    UI.photoZoom(img.src, w ? w.name : (img.dataset.name || ''));
   });
   try {
     matchMedia('(prefers-color-scheme: dark)')
@@ -518,6 +518,19 @@
       ${Store.workers().length ? `<button class="btn ghost" id="bulkAdj" style="margin-bottom:12px">${icon('gift')} مكافأة / خصم لعدة عمال</button>` : ''}
       <div id="homeWList" class="wlist rise d1">${workerRowsHTML(Store.workers())}</div>`;
   }
+  /* حالة إشعارات الطلبات: جوه التطبيق من الأندرويد، وفي المتصفح من Notification */
+  function reqNotifStateText() {
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.getNotifyPermission) {
+        const p = window.AndroidBridge.getNotifyPermission();
+        return p === 'granted' ? 'مفعّلة ✓' : p === 'denied' ? 'مقفولة من إعدادات الموبايل' : 'فعّلها';
+      }
+    } catch (e) {}
+    if (window.AndroidBridge) return 'مفعّلة ✓';
+    return !('Notification' in window) ? 'مش متاحة'
+      : Notification.permission === 'granted' ? 'مفعّلة ✓'
+      : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها';
+  }
   function settingsHTML() {
     return `<div class="sec-head" style="margin-top:4px"><h2>الإعدادات</h2></div>
     <div class="menu-list">
@@ -526,7 +539,7 @@
       <button class="menu-row" id="sCloud"><span class="oi">${icon('cloud')}</span>الحساب والمزامنة<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sXlsx"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
-      <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
+      <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${reqNotifStateText()}</span></button>
       ${updateRowHTML()}
     </div>`;
   }
@@ -539,11 +552,13 @@
       render();
     });
     const qaAdd = $('#qaAdd');
-    if (qaAdd) qaAdd.onclick = () => {
+    if (qaAdd) qaAdd.onclick = async () => {
       const name = Store.normName($('#qaName').value);
       const rate = Store.num($('#qaRate').value);
       if (!name) { toast('اكتب اسم العامل'); $('#qaName').focus(); return; }
       if (!rate) { toast('اكتب سعر اليوم'); $('#qaRate').focus(); return; }
+      if (Store.workers().some(x => Store.normName(x.name) === name)
+        && !(await confirmBox('في عامل بنفس الاسم «' + name + '» بالفعل. تضيفه برضه؟', 'إضافة'))) return;
       const w = Store.addWorker(name, rate, $('#qaShift') ? $('#qaShift').value : '');
       render();
       const res = $('#qaResult');
@@ -911,6 +926,21 @@
     });
   }
   async function enableReqNotifications() {
+    /* جوه تطبيق الأندرويد الإشعارات خلفية (فحص كل ربع ساعة)، مش Notification بتاعة المتصفح */
+    if (window.AndroidBridge) {
+      let p = 'granted';
+      try { if (window.AndroidBridge.getNotifyPermission) p = window.AndroidBridge.getNotifyPermission(); } catch (e) {}
+      if (p === 'granted') { toast('إشعارات الطلبات مفعّلة ✓'); return; }
+      if (p === 'denied') {
+        toast('الإشعارات مقفولة، فعّلها من إعدادات الموبايل');
+        try { if (window.AndroidBridge.openNotifySettings) window.AndroidBridge.openNotifySettings(); } catch (e) {}
+        return;
+      }
+      try { if (window.AndroidBridge.requestNotifyPermission) window.AndroidBridge.requestNotifyPermission(); } catch (e) {}
+      toast('اسمح بالإشعارات عشان توصلك طلبات العمال');
+      [600, 1500, 3000].forEach(ms => setTimeout(() => { const el = $('#reqNotifState'); if (el) el.textContent = reqNotifStateText(); }, ms));
+      return;
+    }
     if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم الإشعارات'); return; }
     if (Notification.permission === 'granted') { toast('إشعارات الطلبات مفعّلة ✓'); return; }
     if (Notification.permission === 'denied') { toast('الإشعارات مقفولة من إعدادات المتصفح'); return; }
@@ -1143,7 +1173,9 @@
         <div class="input"><input id="rqNote" type="text" placeholder="ملاحظة"></div></div>
       <div class="err" id="rqErr"></div>
       <button class="btn accent" id="rqSend">إرسال الطلب</button>`, el => {
+      let sending = false;
       $('#rqSend', el).onclick = async () => {
+        if (sending) return;
         const amt = isAdv ? Number($('#rqAmt', el).value) : 0;
         const date = isAdv ? isoDate(new Date()) : $('#rqDate', el).value;
         if (isAdv && !(amt > 0)) { $('#rqErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
@@ -1153,9 +1185,17 @@
           name, code, kind, amt, note: $('#rqNote', el).value.trim(), date, status: 'pending', t: Date.now() };
         const localWorker = Store.findByLogin(name, code);
         if (localWorker) req.workerId = localWorker.id;
+        sending = true; $('#rqSend', el).disabled = true;
         const list = Store.requests.get(); list.push(req); Store.requests.set(list);
+        let cloudOk = !!localWorker;
         if (window.cloudSubmitRequest && code) {
-          try { await window.cloudSubmitRequest(req); } catch (e) {}
+          try { await window.cloudSubmitRequest(req); cloudOk = true; } catch (e) {}
+        }
+        if (!cloudOk) {
+          Store.requests.set(Store.requests.get().filter(x => x.id !== req.id));
+          sending = false; $('#rqSend', el).disabled = false;
+          $('#rqErr', el).textContent = 'الطلب ما وصلش للمدير. اتأكد من النت وابعته تاني.';
+          return;
         }
         closeSheets(); toast('اتبعت الطلب للمدير ✓');
       };
@@ -1242,7 +1282,7 @@
 
   /* بداية التشغيل: استرجاع الجلسة */
   const ses = Store.session.get();
-  if (ses && ses.role === 'manager' && String(ses.email || '').toLowerCase() === MANAGER_EMAIL) { managerEmail = MANAGER_EMAIL; role = 'manager'; Store.autoBackups.daily(); render(); startReqWatch(); }
+  if (ses && ses.role === 'manager' && String(ses.email || '').toLowerCase() === MANAGER_EMAIL) { managerEmail = MANAGER_EMAIL; role = 'manager'; Store.autoBackups.daily(); render(); startReqWatch(); checkPaydayReminder(); }
   else if (ses && ses.role === 'worker' && ses.name && ses.code) {
     const local = Store.findByLogin(ses.name, ses.code);
     const cache = Store.workerCache.get();

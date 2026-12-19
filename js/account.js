@@ -241,9 +241,11 @@ window.Account = (() => {
           if (add) add.onclick = () => {
             const v = Number($('#advAmt', el).value);
             if (!(v > 0)) { $('#advErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+            const advDate = $('#advDate', el).value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(advDate) || advDate.slice(0, 7) !== k) { $('#advErr', el).textContent = 'اختار تاريخ في ' + Calc.MONTHS[m]; return; }
             (data.adv[k] = data.adv[k] || []).push({
               id: Date.now(), amt: v,
-              note: $('#advNote', el).value.trim(), date: $('#advDate', el).value || ''
+              note: $('#advNote', el).value.trim(), date: advDate
             });
             notify('اتضافت سلفة ' + Calc.fmt(v) + ' جنيه');
             if (ctx.onChange) ctx.onChange(); draw(); drawSheet();
@@ -310,9 +312,11 @@ window.Account = (() => {
           $('#adjAdd', el).onclick = () => {
             const v = Number($('#adjAmt', el).value);
             if (!(v > 0)) { $('#adjErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+            const adjDate = $('#adjDate', el).value;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(adjDate) || adjDate.slice(0, 7) !== k) { $('#adjErr', el).textContent = 'اختار تاريخ في ' + Calc.MONTHS[m]; return; }
             (data.adj = data.adj || {}, data.adj[k] = data.adj[k] || []).push({
               id: Date.now(), kind, amt: v,
-              note: $('#adjNote', el).value.trim(), date: $('#adjDate', el).value || ''
+              note: $('#adjNote', el).value.trim(), date: adjDate
             });
             notify((kind === 'bonus' ? 'اتضافت مكافأة ' : 'اتخصم ') + Calc.fmt(v) + ' جنيه');
             if (ctx.onChange) ctx.onChange(); draw(); drawSheet(); toast('اتضافت ✓');

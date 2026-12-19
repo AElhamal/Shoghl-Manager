@@ -132,7 +132,9 @@ window.Store = (() => {
     },
     clear() { root = normRoot(null); lastSaved = stripT(root); writeJSON(UNDO, []); try { localStorage.removeItem(LS); } catch (e) {} },
     addWorker(name, rate, shift) {
-      const w = { id: newId(), name: normName(name), code: genCode(), shift: ['morning','evening','night','supervisor'].includes(shift) ? shift : '', data: blankData(num(rate), Math.round(num(rate) / 2)) };
+      let code = genCode();
+      while (root.workers.some(x => normName(x.name) === normName(name) && x.code === code)) code = genCode();
+      const w = { id: newId(), name: normName(name), code, shift: ['morning','evening','night','supervisor'].includes(shift) ? shift : '', data: blankData(num(rate), Math.round(num(rate) / 2)) };
       root.workers.push(w); root.activeId = w.id; Store.save();
       return w;
     },
