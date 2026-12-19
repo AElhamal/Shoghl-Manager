@@ -75,11 +75,28 @@ if (!C || !C.apiKey || C.apiKey.startsWith('PASTE')) {
   window.cloudResolveRequest = async (id, status) => {
     try { await updateDoc(doc(fs, 'requests', id), { status, resolvedAt: Date.now() }); } catch (e) {}
   };
-  window.cloudDeleteWorkerView = async (name, code) => {
+  window.cloudDeleteWorkerView = async (name, code, keepPhoto) => {
     if (!isManagerUser(auth.currentUser)) return;
     const id = await viewId(name, code);
     try { await deleteDoc(doc(fs, 'workerViews', id)); } catch (e) {}
-    try { await deleteDoc(doc(fs, 'workerPhotos', id)); } catch (e) {}
+    /* keepPhoto عند تغيير الكود: الصورة بتتنقل للكود الجديد مش بتتحذف */
+    if (!keepPhoto) try { await deleteDoc(doc(fs, 'workerPhotos', id)); } catch (e) {}
+  };
+  /* نقل صورة العامل لما اسمه أو كوده يتغير، عشان ما تضيعش */
+  window.cloudMoveWorkerPhoto = async (oldName, oldCode, newName, newCode, knownPhoto) => {
+    const oldId = await viewId(oldName, oldCode), newId = await viewId(newName, newCode);
+    if (oldId === newId) return knownPhoto || '';
+    let photo = knownPhoto || '';
+    if (!photo) {
+      try {
+        const s = await getDoc(doc(fs, 'workerPhotos', oldId));
+        if (s.exists()) photo = s.data().photo || '';
+      } catch (e) {}
+    }
+    if (!photo) return '';
+    await setDoc(doc(fs, 'workerPhotos', newId), { photo, t: Date.now() });
+    try { await deleteDoc(doc(fs, 'workerPhotos', oldId)); } catch (e) {}
+    return photo;
   };
   /* صورة العامل: العامل يحطها من موبايله والمدير يشوفها */
   window.cloudFetchPhoto = async (name, code) => {

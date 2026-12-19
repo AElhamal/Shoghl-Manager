@@ -17,7 +17,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.26'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.27'; // تتحدث مع كل إصدار
   const SHIFTS = [['morning','وردية الصبح'],['evening','وردية العصر'],['night','وردية الليل'],['supervisor','المشرفين']];
   const shiftLabel = k => (SHIFTS.find(x => x[0] === k) || [])[1] || '';
   const shiftOptions = sel => `<option value="">من غير وردية</option>` + SHIFTS.map(([k,l]) => `<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('');
@@ -703,8 +703,15 @@
         if (clash) { $('#wMsg', el).textContent = 'الاسم والكود دول مستخدمين لعامل تاني'; return; }
         const codeChanged = name !== w.name || code !== w.code;
         if (codeChanged) {
-          if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(w.name, w.code);
-          Store.photos.set(w.name, w.code, '');
+          /* الصورة مربوطة بالاسم والكود: ننقلها للجديد بدل ما تتحذف، والبيانات زي ما هي */
+          const oldName = w.name, oldCode = w.code, oldPhoto = Store.photos.get(oldName, oldCode);
+          if (window.cloudDeleteWorkerView) window.cloudDeleteWorkerView(oldName, oldCode, true);
+          if (oldPhoto) Store.photos.set(name, code, oldPhoto);
+          Store.photos.set(oldName, oldCode, '');
+          photoFetchKey = '';
+          if (window.cloudMoveWorkerPhoto) window.cloudMoveWorkerPhoto(oldName, oldCode, name, code, oldPhoto)
+            .then(p => { if (p && Store.photos.valid(p)) { Store.photos.set(name, code, p); render(); } })
+            .catch(() => {});
         }
         w.name = name; w.code = code; w.shift = $('#wShift', el).value;
         if (codeChanged) notifyWorker(w, 'اتغير كود دخولك، الكود الجديد: ' + code);
