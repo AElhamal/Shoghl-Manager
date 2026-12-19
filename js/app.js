@@ -17,7 +17,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.27'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.28'; // تتحدث مع كل إصدار
   const SHIFTS = [['morning','وردية الصبح'],['evening','وردية العصر'],['night','وردية الليل'],['supervisor','المشرفين']];
   const shiftLabel = k => (SHIFTS.find(x => x[0] === k) || [])[1] || '';
   const shiftOptions = sel => `<option value="">من غير وردية</option>` + SHIFTS.map(([k,l]) => `<option value="${k}" ${sel===k?'selected':''}>${l}</option>`).join('');
@@ -527,7 +527,6 @@
       <button class="menu-row" id="sXlsx"><span class="oi">${icon('doc')}</span>كشف مرتبات Excel<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sAutoBk"><span class="oi">${icon('save')}</span>نسخ تلقائية يومية<span class="chev">${icon('left')}</span></button>
       <button class="menu-row" id="sReqNotif"><span class="oi">${icon('bell')}</span>إشعارات طلبات العمال<span class="hint" id="reqNotifState" style="margin-inline-start:auto">${!('Notification' in window) ? 'مش متاحة' : Notification.permission === 'granted' ? 'مفعّلة ✓' : Notification.permission === 'denied' ? 'مقفولة من المتصفح' : 'فعّلها'}</span></button>
-      ${Store.canUndo() ? `<button class="menu-row" id="sUndo"><span class="oi">${icon('undo')}</span>تراجع عن آخر تعديل<span class="chev">${icon('left')}</span></button>` : ''}
       ${updateRowHTML()}
     </div>`;
   }
@@ -584,7 +583,6 @@
     bind('#sXlsx', exportXlsx);
     bind('#sAutoBk', openAutoBackups);
     bind('#sReqNotif', enableReqNotifications);
-    bind('#sUndo', doUndo);
     bindUpdateRow();
     bind('#reqStrip', openRequests);
     bind('#bulkAdj', openBulkAdj);
@@ -834,6 +832,20 @@
       $('#slipShare', el).onclick = e => shareText($('#slipTa', el).value, e.currentTarget);
     });
   }
+  function downloadBlob(blob, fileName) {
+    // في تطبيق الأندرويد: حفظ مباشر عبر الجسر بالنوع الصحيح، من غير blob URL
+    if (window.AndroidDownload && AndroidDownload.saveBase64) {
+      const fr = new FileReader();
+      fr.onload = () => AndroidDownload.saveBase64(fileName, blob.type || '',
+        String(fr.result).substring(String(fr.result).indexOf(',') + 1));
+      fr.readAsDataURL(blob);
+      return;
+    }
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = u; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
   function openAllSummary() {
     const k = monthKey();
     const lines = ['مرتبات ' + Calc.MONTHS[m] + ' ' + y];
@@ -862,10 +874,7 @@
       $('#bakDown', el).onclick = () => {
         const d = new Date();
         const f = 'shoghl-manager-backup-' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + '.json';
-        const u = URL.createObjectURL(new Blob([JSON.stringify(Store.root, null, 1)], { type: 'application/json' }));
-        const a = document.createElement('a'); a.href = u; a.download = f;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(u), 4000);
+        downloadBlob(new Blob([JSON.stringify(Store.root, null, 1)], { type: 'application/json' }), f);
         msg.classList.remove('hide'); msg.textContent = 'الملف اتنزل ✓';
       };
       $('#bakUp', el).onclick = () => $('#bakFile', el).click();
@@ -1019,11 +1028,7 @@
     };
     const blob = Xlsx.build([payrollSheet, advSheet, sumSheet],
       'كشف مرتبات — ' + monthLabel);
-    const u = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = u;
-    a.download = 'payroll-' + k + '.xlsx';
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 4000);
+    downloadBlob(blob, 'payroll-' + k + '.xlsx');
     toast('اتنزل كشف المرتبات ✓');
   }
 
@@ -1038,10 +1043,7 @@
         </span></div>`).join('') : '<div class="empty">لسه مفيش نسخ</div>'}`, el => {
       $$('[data-bkdown]', el).forEach(btn => btn.onclick = () => {
         const b = list[Number(btn.dataset.bkdown)];
-        const u = URL.createObjectURL(new Blob([JSON.stringify(b.root, null, 1)], { type: 'application/json' }));
-        const a = document.createElement('a'); a.href = u; a.download = 'shoghl-manager-' + b.date + '.json';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(u), 4000);
+        downloadBlob(new Blob([JSON.stringify(b.root, null, 1)], { type: 'application/json' }), 'shoghl-manager-' + b.date + '.json');
       });
       $$('[data-bkrestore]', el).forEach(btn => btn.onclick = async () => {
         const b = list[Number(btn.dataset.bkrestore)];
