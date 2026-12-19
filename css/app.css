@@ -316,3 +316,10 @@ textarea{background:var(--cell);border-radius:12px}
   --sh:0 6px 18px rgba(0,0,0,.35);
   color-scheme:dark;
 }
+
+img.avatar{cursor:pointer}
+.photo-zoom{position:fixed;inset:0;background:rgba(20,15,10,.92);z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;animation:fade .15s ease}
+.photo-zoom img{max-width:min(92vw,420px);max-height:76vh;border-radius:18px;object-fit:contain}
+.pz-name{color:#efe6d6;font-weight:700;font-size:17px}
+.pick-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);font-weight:600}
+.pick-row input{width:20px;height:20px;accent-color:var(--accent)}

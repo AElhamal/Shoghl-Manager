@@ -121,5 +121,13 @@ window.UI = (() => {
     requestAnimationFrame(tick);
   }
 
-  return { icon, esc, $, $$, toast, busy, busyOff, sheet, closeSheets, confirmBox, shareText, copyText, countUp, avatar };
+  function photoZoom(src, name) {
+    if (!src) return;
+    const z = document.createElement('div');
+    z.className = 'photo-zoom';
+    z.innerHTML = `<img src="${src}" alt="">${name ? `<div class="pz-name">${esc(name)}</div>` : ''}`;
+    z.onclick = () => z.remove();
+    document.body.appendChild(z);
+  }
+  return { icon, esc, $, $$, toast, busy, busyOff, sheet, closeSheets, confirmBox, shareText, copyText, countUp, avatar, photoZoom };
 })();

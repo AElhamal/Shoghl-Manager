@@ -17,7 +17,7 @@
   let reqPollTimer = null;
   const MANAGER_EMAIL = 'bedaya@shoghl.local';
   const MANAGER_USERNAME = 'bedaya';
-  const APP_VERSION = '1.25'; // تتحدث مع كل إصدار
+  const APP_VERSION = '1.26'; // تتحدث مع كل إصدار
   let managerEmail = '';
 
   /* المظهر: تلقائي / فاتح / غامق (بيتحفظ على الجهاز) */
@@ -34,6 +34,13 @@
     if (meta) meta.content = dark ? '#171310' : '#1b1713';
   }
   applyTheme();
+  document.addEventListener('click', e => {
+    const img = e.target.closest && e.target.closest('img.avatar');
+    if (!img || img.closest('#myPhoto')) return;
+    const row = img.closest('[data-wid]');
+    const w = row ? Store.worker(row.dataset.wid) : null;
+    UI.photoZoom(img.src, w ? w.name : '');
+  });
   try {
     matchMedia('(prefers-color-scheme: dark)')
       .addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
@@ -257,6 +264,7 @@
     closeSheets();
     render();
     startReqWatch();
+    checkPaydayReminder();
   }
   function openManagerLogin() {
     sheet(`<h2>${icon('lock')} دخول المدير</h2>
@@ -449,13 +457,33 @@
         </div></div>`;
     }).join('');
   }
+  function paydayDaysLeft() {
+    const t = new Date();
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    return last - t.getDate();
+  }
+  function checkPaydayReminder() {
+    if (role !== 'manager') return;
+    const left = paydayDaysLeft();
+    if (left > 2) return;
+    const key = 'payday-' + Calc.monthKey(now.getFullYear(), now.getMonth());
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch (e) {}
+    const msg = left === 0 ? 'النهاردة آخر الشهر، القبض قرب' : 'القبض قرب، فاضل ' + Calc.fmt(left) + (left === 1 ? ' يوم' : ' يومين') + ' على آخر الشهر';
+    toast('🔔 ' + msg);
+    browserNotify('تنبيه القبض', msg, key);
+  }
   function homeHTML() {
     const title = isAttToday() ? 'حضور النهاردة'
       : 'حضور ' + Calc.fmt(attDate.getDate()) + ' ' + Calc.MONTHS[attDate.getMonth()];
     const reqList = pendingRequests();
     const reqs = reqList.length;
     const newReqs = reqList.filter(r => newReqKeys.has(reqKey(r))).length;
-    return `${moneyHTML()}${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني${newReqs ? `<span class="req-new">${Calc.fmt(newReqs)} جديد</span>` : ''}</button>` : ''}
+    const pdLeft = paydayDaysLeft();
+    const pdBanner = pdLeft <= 2 ? `<div class="banner">${icon('bell')} ${pdLeft === 0 ? 'النهاردة آخر الشهر، القبض قرب' : 'القبض قرب، فاضل ' + Calc.fmt(pdLeft) + (pdLeft === 1 ? ' يوم' : ' يومين') + ' على آخر الشهر'}</div>` : '';
+    return `${moneyHTML()}${pdBanner}${reqs ? `<button class="banner req" id="reqStrip">${icon('bell')} طلبات العمال · ${Calc.fmt(reqs)} طلب مستني${newReqs ? `<span class="req-new">${Calc.fmt(newReqs)} جديد</span>` : ''}</button>` : ''}
       <section class="today-head rise">
         <div class="today-top">
           <h2 id="attTitle">${title}</h2>
@@ -474,6 +502,7 @@
     return `<div class="workers-head rise"><h2>العمال</h2>
       <span class="hint">${Calc.fmt(Store.workers().length)} عامل${paidN ? ' · ' + Calc.fmt(paidN) + ' اتقبضوا' : ''}</span></div>
       ${quickAddHTML()}
+      ${Store.workers().length ? `<button class="btn ghost" id="bulkAdj" style="margin-bottom:12px">${icon('gift')} مكافأة / خصم لعدة عمال</button>` : ''}
       <div id="homeWList" class="wlist rise d1">${workerRowsHTML(Store.workers())}</div>`;
   }
   function settingsHTML() {
@@ -545,6 +574,7 @@
     bind('#sUndo', doUndo);
     bindUpdateRow();
     bind('#reqStrip', openRequests);
+    bind('#bulkAdj', openBulkAdj);
   }
   function bindAttendance() {
     $$('#homeAttList .attrow').forEach(row => {
@@ -670,6 +700,56 @@
         const cur = w.data.settings[monthKey()];
         if (cur) w.data.settings[monthKey()] = { ...cur, mode, rate, stRate: stand };
         Store.save(); closeSheets(); render(); toastUndo('اتحفظ ✓');
+      };
+    });
+  }
+  function openBulkAdj() {
+    const list = Store.workers();
+    if (!list.length) { toast('مفيش عمال'); return; }
+    let kind = 'bonus';
+    sheet(`<h2>مكافأة / خصم لعدة عمال</h2>
+      <div class="seg" id="bAdjKind">
+        <button data-kind="bonus" class="on">مكافأة</button>
+        <button data-kind="deduct">خصم</button>
+      </div>
+      <label class="pick-row"><input type="checkbox" id="bAll" checked><b>الكل</b></label>
+      <div id="bList">${list.map(w => `<label class="pick-row"><input type="checkbox" class="bPick" value="${w.id}" checked>${UI.avatar(w.name, 'sm', photoFor(w))}<span>${esc(w.name)}</span></label>`).join('')}</div>
+      <div class="field" style="margin-top:12px"><label>المبلغ لكل عامل</label>
+        <div class="input"><input id="bAdjAmt" type="number" inputmode="numeric" min="0" placeholder="المبلغ"><span>جنيه</span></div></div>
+      <div class="two">
+        <div class="input"><input id="bAdjNote" type="text" placeholder="ملاحظة" style="font-size:15px"></div>
+        <div class="input"><input id="bAdjDate" type="date" value="${isoDate(new Date())}" style="font-size:14px"></div>
+      </div>
+      <div class="err" id="bAdjErr"></div>
+      <button class="btn accent" id="bAdjAdd">إضافة</button>`, el => {
+      $$('#bAdjKind button', el).forEach(b => b.onclick = () => {
+        kind = b.dataset.kind;
+        $$('#bAdjKind button', el).forEach(x => x.classList.toggle('on', x === b));
+      });
+      $('#bAll', el).onchange = e => $$('.bPick', el).forEach(c => c.checked = e.target.checked);
+      $$('.bPick', el).forEach(c => c.onchange = () => {
+        $('#bAll', el).checked = $$('.bPick', el).every(x => x.checked);
+      });
+      $('#bAdjAdd', el).onclick = () => {
+        const v = Number($('#bAdjAmt', el).value);
+        const date = $('#bAdjDate', el).value;
+        const picked = $$('.bPick', el).filter(c => c.checked).map(c => Store.worker(c.value)).filter(Boolean);
+        if (!picked.length) { $('#bAdjErr', el).textContent = 'اختار عامل واحد على الأقل'; return; }
+        if (!(v > 0)) { $('#bAdjErr', el).textContent = 'اكتب مبلغ أكبر من صفر'; return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#bAdjErr', el).textContent = 'اختار التاريخ'; return; }
+        const kk = date.slice(0, 7);
+        let done = 0, locked = 0;
+        picked.forEach(w => {
+          if (lockedMonth(w, kk)) { locked++; return; }
+          (w.data.adj = w.data.adj || {}, w.data.adj[kk] = w.data.adj[kk] || []).push({
+            id: Date.now() + done, kind, amt: v, note: $('#bAdjNote', el).value.trim(), date
+          });
+          notifyWorker(w, (kind === 'bonus' ? 'اتضافت مكافأة ' : 'اتخصم ') + Calc.fmt(v) + ' جنيه');
+          done++;
+        });
+        if (!done) { $('#bAdjErr', el).textContent = 'الشهر ده اتقبض ومقفول 🔒'; return; }
+        Store.save(); closeSheets(); render();
+        toastUndo('اتضافت لـ ' + Calc.fmt(done) + ' عامل ✓' + (locked ? ' · ' + Calc.fmt(locked) + ' شهرهم مقفول' : ''));
       };
     });
   }
